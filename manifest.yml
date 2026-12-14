@@ -106,7 +106,7 @@ modules:
           description: Jira issue key, for example SHOP-42.
     - key: generate-property-tests
       name: generate_property_tests
-      function: generate-property-tests-fn
+      function: gen-property-tests-fn
       actionVerb: GET
       description: Generate a zero-dependency property-based test suite (JavaScript or Python) and an adapter template from a Jira issue's VeriSpec contract.
       inputs:
@@ -153,7 +153,7 @@ modules:
           description: Name of the coding agent or person that ran the tests, for example Claude Code.
     - key: check-confluence-spec
       name: check_confluence_spec
-      function: check-confluence-spec-fn
+      function: check-spec-fn
       actionVerb: GET
       description: Compile a Confluence spec page and its linked specs into a state machine, model-check it, and return contradictions, deadlocks and privilege bypasses with shortest counterexamples and paragraph citations.
       inputs:
@@ -182,7 +182,7 @@ modules:
       name: verify_proposed_fix
       function: verify-proposed-fix-fn
       actionVerb: GET
-      description: Simulate a proposed minimal fix to a Confluence spec in memory and model-check it before showing it to the user. Returns a plain-English explanation of the counterexample, exact rule diff with source citations, and whether the patched model verifies cleanly.
+      description: Simulate a proposed minimal fix to a Confluence spec in memory and model check it before showing it to the user. Returns a plain English explanation, the exact rule diff with citations, and whether the patched model verifies.
       inputs:
         page:
           title: Page
@@ -203,19 +203,17 @@ modules:
   function:
     - key: resolver
       handler: index.handler
-      timeoutSeconds: 25
     - key: gate
       handler: index.gate
     - key: on-page-updated
       handler: index.onPageUpdated
-      timeoutSeconds: 25
     - key: get-formal-contract-fn
       handler: index.getFormalContract
-    - key: generate-property-tests-fn
+    - key: gen-property-tests-fn
       handler: index.generatePropertyTests
     - key: submit-proof-receipt-fn
       handler: index.submitProofReceipt
-    - key: check-confluence-spec-fn
+    - key: check-spec-fn
       handler: index.checkConfluenceSpec
     - key: propose-formal-model-fn
       handler: index.proposeFormalModel
