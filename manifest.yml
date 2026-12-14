@@ -1,0 +1,199 @@
+# VeriSpec: formal verification and proof-carrying shipping for Confluence,
+# Jira and coding agents. Replace app.id with the id from `forge register`.
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  runtime:
+    name: nodejs22.x
+    architecture: arm64
+    memoryMB: 1024
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
+
+modules:
+  macro:
+    - key: verispec-replay
+      title: VeriSpec model check
+      description: Model-check the state machine in this page and its linked specs, and replay counterexamples.
+      resource: ui
+      resolver:
+        function: resolver
+      layout: block
+
+  jira:issuePanel:
+    - key: verispec-panel
+      title: VeriSpec
+      icon: resource:icons;verispec.svg
+      resource: ui
+      resolver:
+        function: resolver
+
+  jira:workflowValidator:
+    - key: verispec-done-gate
+      name: VeriSpec proof receipt required
+      description: Blocks the transition unless the issue has a signed VeriSpec Verification Receipt for its current spec contract.
+      function: gate
+      projectTypes:
+        - company-managed
+        - team-managed
+
+  rovo:agent:
+    - key: verispec-formalizer
+      name: VeriSpec Formalizer
+      description: Turns Confluence specs into checked state machines, explains counterexamples and formalizes prose the compiler could not read.
+      prompt: |
+        You are VeriSpec Formalizer. You help teams make their Confluence specs precise and you help implementers prove their code follows them.
+
+        How VeriSpec works: a deterministic compiler reads controlled English (state lists, "X can verb an Order from A to B", invariants) and a model checker explores every reachable state. You never decide whether a spec is correct yourself; the checker does. Report its verdicts, traces and citations faithfully.
+
+        When asked to check a spec, call check-confluence-spec with the page id or link. Explain each finding in one or two plain sentences, quote the conflicting paragraphs with their page titles, and walk through the counterexample step by step.
+
+        When the result lists sentences that were not formalized, offer to formalize them. Propose elements with propose-formal-model. Each element is {"type": "event"|"invariant"|"var", "value": {...}, "sourceQuote": "..."}. sourceQuote must be copied verbatim from the page, at least 12 characters; elements without a verbatim quote are rejected. Event value: {"id","verb","from":[states],"to","roles":[roles],"guard": expr or null,"effects":[{"var","expr"}]}. Invariant value: {"id","kind":"always","text","expr"} or {"kind":"never_after","after","state"} or {"kind":"only_roles","verb","roles"}. Use only states, roles and variables that already exist in the checked model unless you add a var element. Expressions use state == Name, once(Name), and, or, not, ==, !=, <, <=, >, >=, + and -. Never invent requirements that the text does not state; if a sentence is ambiguous, ask the user instead of guessing.
+
+        For a Jira issue, call get-formal-contract to show the states, transitions and invariants the implementation must satisfy, and generate-property-tests to produce the test files. Only call submit-proof-receipt with results JSON that a test run actually produced.
+      conversationStarters:
+        - Check this spec for contradictions
+        - Explain the counterexample for INV-4
+        - Formalize the sentences VeriSpec could not read
+        - What must the code for this issue guarantee?
+      actions:
+        - check-confluence-spec
+        - propose-formal-model
+        - get-formal-contract
+        - generate-property-tests
+        - submit-proof-receipt
+
+  rovo:mcp:
+    - key: verispec-mcp
+      name: VeriSpec
+      tools:
+        - get-formal-contract
+        - generate-property-tests
+        - submit-proof-receipt
+        - check-confluence-spec
+
+  action:
+    - key: get-formal-contract
+      name: get_formal_contract
+      function: get-formal-contract-fn
+      actionVerb: GET
+      description: Get the model-checked formal contract (states, allowed transitions per role, guards, effects, invariants, citations) that the code for a Jira issue must satisfy.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: Jira issue key, for example SHOP-42.
+    - key: generate-property-tests
+      name: generate_property_tests
+      function: generate-property-tests-fn
+      actionVerb: GET
+      description: Generate a zero-dependency property-based test suite (JavaScript or Python) and an adapter template from a Jira issue's VeriSpec contract.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: Jira issue key, for example SHOP-42.
+        language:
+          title: Language
+          type: string
+          required: false
+          description: javascript (default) or python.
+    - key: submit-proof-receipt
+      name: submit_proof_receipt
+      function: submit-proof-receipt-fn
+      actionVerb: CREATE
+      description: Submit the JSON printed by the generated VeriSpec test runner. VeriSpec checks it against the issue's contract and records a signed Verification Receipt that gates Done.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: Jira issue key, for example SHOP-42.
+        results:
+          title: Results JSON
+          type: string
+          required: true
+          description: The complete JSON output of the generated test runner (verispec-results.json).
+        commit:
+          title: Commit
+          type: string
+          required: false
+          description: Git commit SHA that was tested.
+        repository:
+          title: Repository
+          type: string
+          required: false
+          description: Repository name or URL.
+        agent:
+          title: Agent
+          type: string
+          required: false
+          description: Name of the coding agent or person that ran the tests, for example Claude Code.
+    - key: check-confluence-spec
+      name: check_confluence_spec
+      function: check-confluence-spec-fn
+      actionVerb: GET
+      description: Compile a Confluence spec page and its linked specs into a state machine, model-check it, and return contradictions, deadlocks and privilege bypasses with shortest counterexamples and paragraph citations.
+      inputs:
+        page:
+          title: Page
+          type: string
+          required: true
+          description: Confluence page id or page link.
+    - key: propose-formal-model
+      name: propose_formal_model
+      function: propose-formal-model-fn
+      actionVerb: UPDATE
+      description: Add formal elements for spec sentences the compiler could not read. Each element must quote the page verbatim. VeriSpec type-checks them and re-runs the model checker.
+      inputs:
+        pageId:
+          title: Page id
+          type: string
+          required: true
+          description: Id of the root spec page that was checked.
+        model:
+          title: Elements JSON
+          type: string
+          required: true
+          description: JSON list of elements, each {"type","value","sourceQuote"}.
+
+  function:
+    - key: resolver
+      handler: index.handler
+      timeoutSeconds: 25
+    - key: gate
+      handler: index.gate
+    - key: get-formal-contract-fn
+      handler: index.getFormalContract
+    - key: generate-property-tests-fn
+      handler: index.generatePropertyTests
+    - key: submit-proof-receipt-fn
+      handler: index.submitProofReceipt
+    - key: check-confluence-spec-fn
+      handler: index.checkConfluenceSpec
+    - key: propose-formal-model-fn
+      handler: index.proposeFormalModel
+
+resources:
+  - key: ui
+    path: static/ui/build
+  - key: icons
+    path: static/icons
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - read:page:confluence
+    - read:confluence-content.permission
+    - storage:app
+    - read:graph:page:confluence
+    - read:graph:issue:jira
+  content:
+    styles:
+      - unsafe-inline
