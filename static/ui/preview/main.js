@@ -452,13 +452,23 @@
           return;
         }
         const select2 = h("select", { id: "vs-project" }, ...projects.map((p) => h("option", { value: p.key }, `${p.name} (${p.key})`)));
-        const blocks = h("input", { id: "vs-blocks", placeholder: "SHOP-42", autocomplete: "off", size: 12 });
+        const blocks = h("input", { id: "vs-blocks", placeholder: "e.g. SHOP-42", autocomplete: "off", size: 12 });
         const submit = h("button.vs-btn.vs-danger", { type: "submit" }, "Create blocker");
         const status = h("p.vs-muted", { "aria-live": "polite" });
+        let unlinkedWarned = false;
+        blocks.addEventListener("input", () => {
+          unlinkedWarned = false;
+        });
         const form = h(
           "form.vs-form",
           { onSubmit: async (e) => {
             e.preventDefault();
+            if (!blocks.value.trim() && !unlinkedWarned) {
+              unlinkedWarned = true;
+              status.textContent = "No blocks issue entered, so this blocker will not be linked to any issue. Type the issue key it blocks, or click Create blocker again to file it unlinked.";
+              status.className = "vs-error";
+              return;
+            }
             submit.disabled = true;
             status.textContent = "Creating the issue\u2026";
             try {
@@ -484,7 +494,7 @@
           } },
           h("label", { for: "vs-project" }, "Project"),
           select2,
-          h("label", { for: "vs-blocks" }, "Blocks issue (optional)"),
+          h("label", { for: "vs-blocks" }, "Blocks issue (optional, link is skipped when empty)"),
           blocks,
           submit,
           status
@@ -525,10 +535,19 @@
       h("ul", {}, ...v.unparsed.map((u) => h("li", {}, h("q", {}, u.text), h("span.vs-muted", {}, ` ${u.cite?.pageTitle || ""}: ${u.reason}`))))
     ) : null;
     const attach = opts.canAttach ? (() => {
-      const input = h("input", { id: "vs-issue", placeholder: "SHOP-42", autocomplete: "off", size: 12 });
+      const input = h("input", { id: "vs-issue", placeholder: "e.g. SHOP-42", autocomplete: "off", size: 12 });
       const status = h("span.vs-muted", { "aria-live": "polite" });
+      const attachBtn = h("button.vs-btn", { type: "submit", disabled: true }, "Attach");
+      input.addEventListener("input", () => {
+        attachBtn.disabled = !input.value.trim();
+      });
       return h("form.vs-attach", { onSubmit: async (e) => {
         e.preventDefault();
+        if (!input.value.trim()) {
+          status.textContent = "Give a Jira issue key, for example SHOP-42.";
+          status.className = "vs-error";
+          return;
+        }
         status.textContent = "Attaching\u2026";
         try {
           const r = await call("attachToIssue", { pageId: v.rootPageId, issueKey: input.value.trim().toUpperCase() });
@@ -538,7 +557,7 @@
           status.textContent = err.message;
           status.className = "vs-error";
         }
-      } }, h("label", { for: "vs-issue" }, "Attach this contract to a Jira issue"), input, h("button.vs-btn", { type: "submit" }, "Attach"), status);
+      } }, h("label", { for: "vs-issue" }, "Attach this contract to a Jira issue"), input, attachBtn, status);
     })() : null;
     const headActions = opts.onRecheck || opts.onToggleDemo && v.demo ? h(
       "div.vs-head-actions",
