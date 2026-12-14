@@ -138,6 +138,18 @@
       }
       place();
     }
+    const labelWidth = (s) => String(s).length * 6.2 + 30;
+    const gaps = layers.map(() => GAP_X);
+    const verbs = /* @__PURE__ */ new Map();
+    for (const e of graph.edges) {
+      const a = depth.get(e.from);
+      const b = depth.get(e.to);
+      if (a === void 0 || b !== a + 1) continue;
+      const k = `${e.from}>${e.to}`;
+      if (!verbs.has(k)) verbs.set(k, { d: a, list: [] });
+      if (!verbs.get(k).list.includes(e.verb)) verbs.get(k).list.push(e.verb);
+    }
+    for (const { d, list } of verbs.values()) gaps[d] = Math.max(gaps[d], labelWidth(list.join(", ")));
     const nodes = /* @__PURE__ */ new Map();
     let x = PAD;
     const tallest = Math.max(...layers.map((l) => l.length));
@@ -149,7 +161,7 @@
         const meta = graph.nodes.find((g) => g.name === n);
         nodes.set(n, { ...meta, x: x + (w - textWidth(n)) / 2, y: (height - span) / 2 + i * (NODE_H + GAP_Y), w: textWidth(n), h: NODE_H, depth: depth.get(n) });
       });
-      x += w + GAP_X;
+      x += w + gaps[layers.indexOf(layer)];
     }
     const groups = /* @__PURE__ */ new Map();
     for (const e of graph.edges) {
@@ -157,7 +169,7 @@
       if (!groups.has(k)) groups.set(k, { key: k, from: e.from, to: e.to, edges: [] });
       groups.get(k).edges.push(e);
     }
-    return { nodes, edges: [...groups.values()], width: x - GAP_X + PAD, height };
+    return { nodes, edges: [...groups.values()], width: x - gaps[layers.length - 1] + PAD, height };
   }
   function edgePath(a, b, bend) {
     if (a === b) {

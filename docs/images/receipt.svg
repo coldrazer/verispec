@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="622" viewBox="0 0 760 622">
+<rect width="760" height="622" rx="14" fill="#E9ECF1"/>
+<rect x="1" y="1" width="758" height="620" rx="13" fill="#FFFFFF" stroke="#DCDFE4"/>
+<path d="M1 14 a13 13 0 0 1 13 -13 h732 a13 13 0 0 1 13 13 v22 h-758 z" fill="#F1F2F4"/>
+<circle cx="22" cy="19" r="5" fill="#E2483D"/><circle cx="38" cy="19" r="5" fill="#F5A623"/><circle cx="54" cy="19" r="5" fill="#22A06B"/>
+<text x="380" y="23.5" text-anchor="middle" font-family="Inter, 'DejaVu Sans', sans-serif" font-size="12" fill="#626F86">Jira · SHOP-42 · Implement the order state machine</text>
+<line x1="1" y1="36" x2="759" y2="36" stroke="#DCDFE4"/>
+<g font-family="Inter, 'DejaVu Sans', sans-serif"><text x="26" y="60" font-size="12" font-weight="600" fill="#626F86">JIRA · SHOP-42 · VeriSpec</text>
+<g transform="translate(26 78)"><rect width="708" height="62" rx="8" fill="#DCFFF1" stroke="#22A06B"/>
+    <circle cx="30" cy="31" r="14" fill="#22A06B"/><path d="M23 31 l5 5 l10 -11" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="56" y="27" font-size="18" font-weight="700" fill="#216E4E">Ready for Done</text>
+    <text x="56" y="47" font-size="13.5" fill="#216E4E">A valid Verification Receipt matches the current spec.</text></g>
+<g transform="translate(26 158)"><rect width="708" height="230" rx="8" fill="#F3F0FF" stroke="#8270DB"/>
+    <text x="20" y="34" font-size="13" font-weight="600" fill="#5E4DB2">VERIFICATION RECEIPT</text>
+    <text x="20" y="72" font-size="36" font-weight="800" fill="#5E4DB2">12/12</text>
+    <text x="184" y="72" font-size="17" font-weight="600" fill="#172B4D">properties proven</text>
+    <text x="20" y="108" font-size="13.5" font-weight="600" fill="#626F86">Signature</text><text x="130" y="108" font-size="13.5" fill="#172B4D">HMAC-SHA256, valid</text><text x="20" y="134" font-size="13.5" font-weight="600" fill="#626F86">Contract</text><text x="130" y="134" font-size="13.5" fill="#172B4D">8ced240bc4c3 (matches the spec)</text><text x="20" y="160" font-size="13.5" font-weight="600" fill="#626F86">Commit</text><text x="130" y="160" font-size="13.5" fill="#172B4D">4be07d3 in acme/shop</text><text x="20" y="186" font-size="13.5" font-weight="600" fill="#626F86">Run by</text><text x="130" y="186" font-size="13.5" fill="#172B4D">Claude Code via MCP</text><text x="20" y="212" font-size="13.5" font-weight="600" fill="#626F86">Coverage</text><text x="130" y="212" font-size="13.5" fill="#172B4D">15 spec states, 600 commands, 300 random walks</text>
+  </g>
+<text x="26" y="410" font-size="16" font-weight="700" fill="#172B4D">Spec contract</text>
+<text x="26" y="432" font-size="13.5" fill="#626F86">Billing Policy v2: verified, 4/4 invariants proven, 12 properties to test.</text>
+<circle cx="33" cy="465" r="7" fill="#22A06B"/><path d="M29.5 465 l2.5 2.5 l5 -5" stroke="#fff" stroke-width="2" fill="none"/><text x="48" y="470" font-size="13.5" fill="#172B4D">INV-1 Only a Billing Admin can refund an Order</text>
+<circle cx="33" cy="489" r="7" fill="#22A06B"/><path d="M29.5 489 l2.5 2.5 l5 -5" stroke="#fff" stroke-width="2" fill="none"/><text x="48" y="494" font-size="13.5" fill="#172B4D">INV-2 An Order must never be Shipped unless paymentCaptured is true</text>
+<circle cx="33" cy="513" r="7" fill="#22A06B"/><path d="M29.5 513 l2.5 2.5 l5 -5" stroke="#fff" stroke-width="2" fill="none"/><text x="48" y="518" font-size="13.5" fill="#172B4D">INV-3 A Disputed Order must never become Shipped</text>
+<circle cx="33" cy="537" r="7" fill="#22A06B"/><path d="M29.5 537 l2.5 2.5 l5 -5" stroke="#fff" stroke-width="2" fill="none"/><text x="48" y="542" font-size="13.5" fill="#172B4D">INV-4 A Refunded Order must never be Shipped</text>
+<rect x="26" y="566" width="145.6" height="30" rx="4" fill="#091E42" fill-opacity="0.06"/><text x="98.8" y="586" text-anchor="middle" font-size="13" font-weight="500" fill="#172B4D">Check spec again</text>
+<rect x="179.6" y="566" width="160.79999999999998" height="30" rx="4" fill="#091E42" fill-opacity="0.06"/><text x="260" y="586" text-anchor="middle" font-size="13" font-weight="500" fill="#172B4D">Show state machine</text>
+<rect x="348.4" y="566" width="145.6" height="30" rx="4" fill="#091E42" fill-opacity="0.06"/><text x="421.2" y="586" text-anchor="middle" font-size="13" font-weight="500" fill="#172B4D">JavaScript tests</text>
+<rect x="502" y="566" width="115.19999999999999" height="30" rx="4" fill="#091E42" fill-opacity="0.06"/><text x="559.6" y="586" text-anchor="middle" font-size="13" font-weight="500" fill="#172B4D">Python tests</text></g>
+</svg>
