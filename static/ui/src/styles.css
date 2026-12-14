@@ -1,0 +1,158 @@
+/* VeriSpec Custom UI. Atlassian design tokens with fallbacks for light mode. */
+:root {
+  --vs-text: var(--ds-text, #172B4D);
+  --vs-subtle: var(--ds-text-subtlest, #626F86);
+  --vs-surface: var(--ds-surface, #FFFFFF);
+  --vs-sunken: var(--ds-surface-sunken, #F7F8F9);
+  --vs-border: var(--ds-border, #DCDFE4);
+  --vs-link: var(--ds-link, #0C66E4);
+  --vs-brand: var(--ds-background-brand-bold, #0C66E4);
+  --vs-on-bold: var(--ds-text-inverse, #FFFFFF);
+  --vs-danger: var(--ds-border-danger, #E2483D);
+  --vs-danger-text: var(--ds-text-danger, #AE2E24);
+  --vs-danger-bg: var(--ds-background-danger, #FFECEB);
+  --vs-danger-bold: var(--ds-background-danger-bold, #C9372C);
+  --vs-ok-text: var(--ds-text-success, #216E4E);
+  --vs-ok-bg: var(--ds-background-success, #DCFFF1);
+  --vs-ok-border: var(--ds-border-success, #22A06B);
+  --vs-proof: var(--ds-border-discovery, #8270DB);
+  --vs-proof-text: var(--ds-text-discovery, #5E4DB2);
+  --vs-proof-bg: var(--ds-background-discovery, #F3F0FF);
+  --vs-warn-text: var(--ds-text-warning, #A54800);
+  --vs-warn-bg: var(--ds-background-warning, #FFF7D6);
+  --vs-font: var(--ds-font-family-body, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  --vs-mono: var(--ds-font-family-code, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: transparent; color: var(--vs-text); font: 14px/1.43 var(--vs-font); }
+.vs { padding: 4px 2px 8px; max-width: 1180px; }
+a { color: var(--vs-link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+h2 { font-size: 20px; line-height: 24px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
+h3 { font-size: 15px; line-height: 20px; font-weight: 600; margin: 0 0 6px; }
+p { margin: 0 0 8px; }
+code { font: 12px/1.4 var(--vs-mono); background: var(--vs-sunken); border-radius: 3px; padding: 1px 4px; }
+:focus-visible { outline: 2px solid var(--ds-border-focused, #388BFF); outline-offset: 2px; }
+
+.vs-muted { color: var(--vs-subtle); }
+.vs-error { color: var(--vs-danger-text); }
+.vs-ok { color: var(--vs-ok-text); }
+
+.vs-btn { font: inherit; font-weight: 500; color: var(--vs-text); background: var(--ds-background-neutral, #091E420F); border: 0; border-radius: 3px; padding: 5px 12px; cursor: pointer; }
+.vs-btn:hover { background: var(--ds-background-neutral-hovered, #091E4224); }
+.vs-btn:disabled { opacity: .45; cursor: default; }
+.vs-primary { background: var(--vs-brand); color: var(--vs-on-bold); }
+.vs-primary:hover { background: var(--ds-background-brand-bold-hovered, #0055CC); }
+.vs-danger { background: var(--vs-danger-bold); color: var(--vs-on-bold); }
+.vs-danger:hover { background: var(--ds-background-danger-bold-hovered, #AE2E24); }
+.vs-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+
+/* Verdict header: one strong line, colored by the verdict. */
+.vs-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0 4px; border-bottom: 3px solid var(--vs-border); margin-bottom: 8px; }
+.vs-head.is-violations, .vs-head.is-invalid { border-color: var(--vs-danger); }
+.vs-head.is-violations h2, .vs-head.is-invalid h2 { color: var(--vs-danger-text); }
+.vs-head.is-verified { border-color: var(--vs-proof); }
+.vs-head.is-verified h2 { color: var(--vs-proof-text); }
+.vs-head.is-incomplete { border-color: var(--vs-warn-text); }
+.vs-sources { color: var(--vs-subtle); font-size: 13px; }
+
+.vs-main { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr); gap: 20px; margin-top: 8px; }
+@media (max-width: 760px) { .vs-main { grid-template-columns: 1fr; } }
+
+/* The graph is the centerpiece: the replay draws the counterexample on it. */
+.vs-graph-box { background: var(--vs-sunken); border-radius: 6px; padding: 6px; overflow-x: auto; }
+.vs-graph { display: block; width: 100%; min-width: 520px; height: auto; max-height: 380px; font-family: var(--vs-font); }
+.vs-edge { fill: none; stroke: var(--ds-border-bold, #758195); stroke-width: 1.4; }
+.vs-edge.is-dead { stroke-dasharray: 4 4; opacity: .5; }
+.vs-edge.is-done { stroke: var(--vs-proof); stroke-width: 2.4; }
+.vs-edge.is-hot { stroke: var(--vs-danger-bold); stroke-width: 3.2; stroke-dasharray: 600; stroke-dashoffset: 600; animation: vs-draw .7s ease-out forwards; }
+.vs-edge-hit { fill: none; stroke: transparent; stroke-width: 12; cursor: help; }
+.vs-arrow { fill: var(--ds-border-bold, #758195); }
+.vs-arrow-hot { fill: var(--vs-danger-bold); }
+.vs-arrow-done { fill: var(--vs-proof); }
+.vs-edge-label { font-size: 11px; fill: var(--vs-subtle); paint-order: stroke; stroke: var(--vs-sunken); stroke-width: 4px; stroke-linejoin: round; }
+.vs-edge-label.is-hot { fill: var(--vs-danger-text); font-weight: 600; }
+.vs-node-body { fill: var(--vs-surface); stroke: var(--ds-border-bold, #758195); stroke-width: 1.4; }
+.vs-node-ring { fill: none; stroke: var(--ds-border-bold, #758195); stroke-width: 1.2; }
+.vs-node-text { font-size: 13px; font-weight: 600; fill: var(--vs-text); pointer-events: none; }
+.vs-node { cursor: pointer; }
+.vs-node.is-unreachable .vs-node-body { stroke-dasharray: 4 3; fill: transparent; }
+.vs-node.is-unreachable .vs-node-text { fill: var(--vs-subtle); }
+.vs-node.is-deadlock .vs-node-body { stroke: var(--vs-warn-text); stroke-width: 2; }
+.vs-node.is-focus .vs-node-body { stroke: var(--vs-danger-bold); stroke-width: 2.5; }
+.vs-node.is-here .vs-node-body { fill: var(--vs-brand); stroke: var(--vs-brand); }
+.vs-node.is-here .vs-node-text { fill: var(--vs-on-bold); }
+.vs-node.is-bad .vs-node-body { fill: var(--vs-danger-bold); stroke: var(--vs-danger-bold); }
+.vs-node.is-bad .vs-node-ring { stroke: var(--vs-danger-bold); stroke-width: 2.5; animation: vs-alarm 1s ease-out 1; }
+.vs-step-badge { fill: var(--vs-proof-text); }
+.vs-step-badge-text { font-size: 10.5px; font-weight: 700; fill: var(--vs-on-bold); }
+@keyframes vs-draw { to { stroke-dashoffset: 0; } }
+@keyframes vs-alarm { from { stroke-width: 10; opacity: .2; } to { stroke-width: 2.5; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .vs-edge.is-hot { animation: none; stroke-dashoffset: 0; stroke-dasharray: none; } .vs-node.is-bad .vs-node-ring { animation: none; } }
+
+.vs-stepper { margin-top: 10px; min-height: 120px; }
+.vs-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.vs-step-count { margin-left: 6px; color: var(--vs-subtle); font-variant-numeric: tabular-nums; }
+.vs-step-title { font-size: 15px; }
+.vs-state { font-weight: 600; padding: 0 6px; border-radius: 10px; background: var(--vs-sunken); border: 1px solid var(--vs-border); }
+.vs-vars code { margin-right: 6px; background: var(--vs-proof-bg); color: var(--vs-proof-text); }
+.vs-cite { margin: 6px 0 10px; padding: 6px 0 6px 12px; border-left: 3px solid var(--vs-border); }
+.vs-cite blockquote { margin: 0; font-style: italic; }
+.vs-cite figcaption { margin-top: 2px; font-size: 12px; color: var(--vs-subtle); }
+.vs-breaks { background: var(--vs-danger-bg); border-radius: 6px; padding: 10px 12px 2px; margin-top: 6px; }
+.vs-breaks .vs-cite { border-color: var(--vs-danger); }
+
+.vs-findings { list-style: none; margin: 0 0 12px; padding: 0; }
+.vs-finding button { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 8px 10px 8px 12px; border-left: 3px solid var(--vs-border); cursor: pointer; border-radius: 0 4px 4px 0; }
+.vs-finding.is-error button { border-color: var(--vs-danger); }
+.vs-finding.is-warning button { border-color: var(--vs-warn-text); }
+.vs-finding button:hover { background: var(--vs-sunken); }
+.vs-finding button:focus-visible { outline: 2px solid var(--ds-border-focused, #388BFF); }
+.vs-finding.is-selected button { background: var(--vs-sunken); }
+.vs-finding.is-error.is-selected button { background: var(--vs-danger-bg); }
+.vs-finding-title { display: block; font-weight: 600; }
+.vs-finding-msg { display: block; font-size: 12px; color: var(--vs-subtle); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vs-detail h3 { margin-top: 4px; }
+.vs-blocker { margin-top: 10px; }
+.vs-form { display: grid; grid-template-columns: auto 1fr; gap: 8px 10px; align-items: center; max-width: 460px; }
+.vs-form label { color: var(--vs-subtle); font-size: 12px; font-weight: 600; }
+.vs-form > button, .vs-form > p { grid-column: 1 / -1; justify-self: start; }
+input, select, textarea { font: inherit; color: var(--vs-text); background: var(--ds-background-input, #FFFFFF); border: 2px solid var(--ds-border-input, #DCDFE4); border-radius: 3px; padding: 4px 6px; }
+input:focus, select:focus, textarea:focus { border-color: var(--ds-border-focused, #388BFF); outline: none; }
+
+.vs-section { margin-top: 18px; }
+.vs-invariants { list-style: none; padding: 0; margin: 0; }
+.vs-invariants li { padding: 3px 0; display: flex; gap: 8px; align-items: baseline; }
+.vs-chip { font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 3px; background: var(--vs-sunken); color: var(--vs-subtle); min-width: 62px; text-align: center; }
+.is-proven .vs-chip { background: var(--vs-proof-bg); color: var(--vs-proof-text); }
+.is-violated .vs-chip { background: var(--vs-danger-bg); color: var(--vs-danger-text); }
+.is-bounded .vs-chip { background: var(--vs-warn-bg); color: var(--vs-warn-text); }
+.vs-unparsed { margin-top: 16px; }
+.vs-unparsed summary { cursor: pointer; font-weight: 600; }
+.vs-unparsed li { margin: 4px 0; }
+.vs-attach { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; }
+.vs-attach label { font-weight: 600; }
+.vs-foot { margin-top: 18px; font-size: 12px; color: var(--vs-subtle); }
+
+/* Jira panel */
+.vs-gate { padding: 10px 12px; border-radius: 6px; margin-bottom: 10px; }
+.vs-gate.is-open { background: var(--vs-ok-bg); }
+.vs-gate.is-open h2 { color: var(--vs-ok-text); }
+.vs-gate.is-closed { background: var(--vs-danger-bg); }
+.vs-gate.is-closed h2 { color: var(--vs-danger-text); }
+.vs-gate p { margin: 4px 0 0; }
+.vs-receipt { border: 1px solid var(--vs-border); border-left: 4px solid var(--vs-border); border-radius: 4px; padding: 10px 14px; }
+.vs-receipt.is-accepted { border-left-color: var(--vs-proof); }
+.vs-receipt.is-rejected, .vs-receipt.is-stale { border-left-color: var(--vs-danger); }
+.vs-receipt-score { margin: 0 0 6px; }
+.vs-big { font-size: 32px; line-height: 36px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.vs-receipt.is-accepted .vs-big { color: var(--vs-proof-text); }
+.vs-receipt.is-rejected .vs-big { color: var(--vs-danger-text); }
+.vs-receipt dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; margin: 0; font-size: 13px; }
+.vs-receipt dt { color: var(--vs-subtle); }
+.vs-receipt dd { margin: 0; }
+.vs-reasons { margin: 8px 0 0; padding-left: 18px; color: var(--vs-danger-text); font-size: 13px; }
+.vs-file textarea { width: 100%; font: 12px/1.4 var(--vs-mono); margin-top: 4px; }
+.vs-file summary { cursor: pointer; font-weight: 600; }
+.vs-history { padding-left: 18px; }
+.vs-empty h2 { margin-bottom: 6px; }

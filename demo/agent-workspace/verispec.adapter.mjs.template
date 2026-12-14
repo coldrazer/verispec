@@ -1,0 +1,35 @@
+// verispec.adapter.mjs — connects the generated VeriSpec tests to your Order code.
+// createAdapter() must return a FRESH Order each time.
+//   apply(verb, role)  -> true if your code accepted the action, false if it refused it
+//   snapshot()         -> { state, vars } using the spec's names
+// Verbs: archive, capture payment, chargeback is received, print a label, refund, resolve a dispute, ship, submit
+// Roles: Billing Admin, Customer, Support Agent, System, Warehouse
+// Vars:  labelPrinted (bool), paymentCaptured (bool)
+// import { Order } from './src/order.js';
+
+export async function createAdapter() {
+  const subject = null; // e.g. new Order()
+  return {
+    async apply(verb, role) {
+      try {
+        switch (verb) {
+          case "archive": /* subject.archive({ role }) */ throw new Error('TODO');
+          case "capture payment": /* subject.capturePayment({ role }) */ throw new Error('TODO');
+          case "chargeback is received": /* subject.chargebackIsReceived({ role }) */ throw new Error('TODO');
+          case "print a label": /* subject.printALabel({ role }) */ throw new Error('TODO');
+          case "refund": /* subject.refund({ role }) */ throw new Error('TODO');
+          case "resolve a dispute": /* subject.resolveADispute({ role }) */ throw new Error('TODO');
+          case "ship": /* subject.ship({ role }) */ throw new Error('TODO');
+          case "submit": /* subject.submit({ role }) */ throw new Error('TODO');
+          default: return false;
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    async snapshot() {
+      return { state: subject.state, vars: { "labelPrinted": subject.labelPrinted, "paymentCaptured": subject.paymentCaptured } };
+    },
+  };
+}
