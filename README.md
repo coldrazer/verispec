@@ -267,7 +267,7 @@ Optional: `forge variables set VERISPEC_REQUIRE_CONTRACT true` makes the Done ga
 
 ### Turn on the MCP tools
 
-An org admin opens **admin.atlassian.com → Apps → Sites → Connected apps → VeriSpec → Tools** and enables the four tools. Then, in Claude Code:
+An org admin opens **admin.atlassian.com → Apps → Sites → Connected apps → VeriSpec** and turns on **Expose tools to MCP-compatible apps** (a single toggle on the Jira connection, verified live Dec 14, 2026). Then, in Claude Code:
 
 ```bash
 claude mcp add --transport http verispec https://mcp.atlassian.com/forge/<app-uuid>
