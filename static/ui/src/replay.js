@@ -164,9 +164,12 @@ export function mountSpecView(root, v, ctx, opts = {}) {
     put(findingsList, li);
   }
 
+  const via = v.sources.length > 1
+    ? (v.discovered?.teamworkGraph > 0 ? ' (via Teamwork Graph)' : ' (via page links)')
+    : '';
   const sourcesLine = h('p.vs-sources', {}, 'Checked ',
     ...v.sources.flatMap((s, i) => [i ? (i === v.sources.length - 1 ? ' and ' : ', ') : '', pageLink(s, ctx, s.title)]),
-    `. ${v.check.stats.states} reachable configurations, ${v.check.stats.transitions} transitions, ${v.check.complete ? 'every one explored' : 'stopped at the budget'} in ${v.check.stats.ms} ms.${v.checkedAt ? ` Last checked ${ago(v.checkedAt)}.` : ''}`);
+    `${via}. ${v.check.stats.states} reachable configurations, ${v.check.stats.transitions} transitions, ${v.check.complete ? 'every one explored' : 'stopped at the budget'} in ${v.check.stats.ms} ms.${v.checkedAt ? ` Last checked ${ago(v.checkedAt)}.` : ''}`);
 
   const invList = h('ul.vs-invariants', {}, ...v.check.invariants.map((i) => h(`li.is-${i.status}`, {},
     h('span.vs-chip', {}, i.status), h('span', {}, h('strong', {}, i.id), ` ${i.text}`))));
@@ -190,10 +193,19 @@ export function mountSpecView(root, v, ctx, opts = {}) {
     } }, h('label', { for: 'vs-issue' }, 'Attach this contract to a Jira issue'), input, h('button.vs-btn', { type: 'submit' }, 'Attach'), status);
   })() : null;
 
+  const headActions = (opts.onRecheck || (opts.onToggleDemo && v.demo))
+    ? h('div.vs-head-actions', {},
+      opts.onToggleDemo && v.demo
+        ? h('button.vs-btn', { onClick: () => opts.onToggleDemo(v.demo.variant === 'fixed' ? 'buggy' : 'fixed') },
+          v.demo.variant === 'fixed' ? 'Switch Runbook to buggy' : 'Switch Runbook to fixed')
+        : null,
+      opts.onRecheck ? h('button.vs-btn', { onClick: opts.onRecheck }, 'Check again') : null)
+    : null;
+
   put(clear(root), 
     h(`header.vs-head.is-${v.summary.verdict}`, {},
       h('h2', {}, verdictLine(v)),
-      opts.onRecheck ? h('button.vs-btn', { onClick: opts.onRecheck }, 'Check again') : null),
+      headActions),
     sourcesLine,
     h('div.vs-main', {},
       h('div.vs-left', {}, graphBox, stepper),

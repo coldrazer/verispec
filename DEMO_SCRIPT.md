@@ -1,6 +1,6 @@
 # VeriSpec demo video (target 4:30, hard limit under 5:00)
 
-Record at 1080p. Have three windows ready: Confluence (Billing Policy v2 with the macro), Jira (SHOP-42), and a terminal with Claude Code in `demo/agent-workspace`. Run the seed script without `--fix` before you start.
+Record at 1080p. Set your terminal font to **18–20pt** so the failing and passing property output is readable inside Devpost's embedded YouTube player. Have three windows ready: Confluence (Billing Policy v2 with the macro), Jira (SHOP-42), and a terminal with Claude Code in `demo/agent-workspace`. Run the seed script without `--fix` (or click **Load sample demo** inside the macro on a blank page) before you start.
 
 ## 0:00 to 0:25 — The problem
 
@@ -32,7 +32,7 @@ Record at 1080p. Have three windows ready: Confluence (Billing Policy v2 with th
 
 ## 2:00 to 2:40 — Fix the spec, then the Done gate
 
-**Do:** In a second terminal run `node scripts/seed-confluence.mjs --fix` (the warehouse lead "fixes" the runbook). Open SHOP-42, press **Check spec again** in the VeriSpec panel.
+**Do:** Click **Switch Runbook to fixed** in the macro header (or run `node scripts/seed-confluence.mjs --fix` in a second terminal) so the warehouse lead "fixes" the runbook. Open SHOP-42, press **Check spec again** in the VeriSpec panel.
 
 **Say:** "The runbook is fixed. VeriSpec re-checks both pages: all four invariants are now proven for every reachable state. That proven contract is attached to the ticket."
 
@@ -58,12 +58,14 @@ Record at 1080p. Have three windows ready: Confluence (Billing Policy v2 with th
 
 ## 3:45 to 4:15 — Rovo agent
 
-**Screen:** Rovo chat with VeriSpec Formalizer. Ask: *"What couldn't VeriSpec formalize on Billing Policy v2?"*
+**Title beat (on screen):** *"The AI suggests. The math decides."*
 
-**Say:** "For prose the compiler can't read, the Rovo agent proposes formal rules. Every proposal must quote the page word for word, and VeriSpec type-checks and model-checks it before saving. The AI suggests. The math decides."
+**Screen:** Rovo chat with VeriSpec Formalizer. Ask: *"Explain INV-4 in plain English and propose a verified minimal fix"* (or *"What couldn't VeriSpec formalize on Billing Policy v2?"*).
+
+**Say:** "The AI suggests. The math decides. When a PM asks Rovo why Invariant 4 broke, it explains the trace in plain English and tests its proposed fix against the model checker in memory before showing it. And for prose the compiler can't read—like this freight sentence—every proposed rule must quote the page word for word and pass the checker before anything is saved. The AI suggests. The math decides."
 
 ## 4:15 to 4:30 — Close
 
-**Screen:** The graph, all green.
+**Screen:** Flash the Jira **VeriSpec** project dashboard (all checked specs, receipt scores, blockers), then the state graph, all green.
 
-**Say:** "VeriSpec: specs you can prove, and tickets that can't ship without the proof. Built on Forge with Rovo MCP, Rovo agents and Teamwork Graph."
+**Say:** "Edit a spec in Confluence later, and VeriSpec re-checks on publish, comments on the page, and reopens any Done ticket whose receipt expired. VeriSpec: specs you can prove, and tickets that can't ship without the proof. Built on Forge with Rovo MCP, Rovo agents and Teamwork Graph."

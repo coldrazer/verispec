@@ -25,6 +25,8 @@ const issueOf = (p, ctx) => p.issueKey || ctx.extension?.issue?.key;
 
 define('analyzePage', (p, ctx) => svc.analyzeSpec(ctx.accountId, { pageId: pageOf(p, ctx), linkedPageIds: p.linkedPageIds || [] }));
 define('cachedAnalysis', (p, ctx) => svc.cachedAnalysis(pageOf(p, ctx), ctx.accountId));
+define('loadDemoSpecs', (p, ctx) => svc.loadDemoSpecs(ctx.accountId, { pageId: pageOf(p, ctx) }));
+define('toggleDemoRunbook', (p, ctx) => svc.toggleDemoRunbook(ctx.accountId, { pageId: pageOf(p, ctx), variant: p.variant }));
 define('listProjects', (p) => jira.listProjects('user', p.query || ''));
 define('fileBlocker', (p, ctx) => svc.fileBlocker(ctx.accountId, { ...p, pageId: pageOf(p, ctx) }));
 define('attachToIssue', async (p, ctx) => {
@@ -38,6 +40,7 @@ define('linkSpec', (p, ctx) => svc.linkSpecToIssue(ctx.accountId, { issueKey: is
 define('recheckIssue', (p, ctx) => svc.recheckIssue(ctx.accountId, { issueKey: issueOf(p, ctx) }).then(({ contract }) => ({ contractHash: contract.contractHash, verdict: contract.verdict })));
 define('contractView', (p, ctx) => svc.contractViewFor(ctx.accountId, { issueKey: issueOf(p, ctx) }));
 define('propertyTests', (p, ctx) => svc.propertyTests(ctx.accountId, { issueKey: issueOf(p, ctx), language: p.language }));
+define('projectDashboard', (p, ctx) => svc.projectDashboard(ctx.accountId, { projectKey: p.projectKey || ctx.extension?.project?.key }));
 
 export const handler = resolver.getDefinitions();
 
@@ -62,6 +65,20 @@ export const submitProofReceipt = action((p, who) => svc.submitReceipt(who, {
 }));
 export const checkConfluenceSpec = action((p, who) => svc.checkSpecForAgent(who, { page: p.page || p.pageId || p.context?.confluence?.contentId }));
 export const proposeFormalModel = action((p, who) => svc.proposeFormalModel(who, { pageId: p.pageId || p.context?.confluence?.contentId, model: p.model }));
+export const verifyProposedFix = action((p, who) => svc.verifyProposedFix(who, { page: p.page || p.pageId || p.context?.confluence?.contentId, findingId: p.findingId, patch: p.patch }));
+
+// --------------------------------------------------- publish trigger ---
+
+// Triggered by avi:confluence:updated:page. Re-checks edited specs, comments
+// on Confluence when rules break, and expires/reopens linked Jira issues.
+export async function onPageUpdated(event) {
+  try {
+    return await svc.handleConfluencePageUpdated(event);
+  } catch (e) {
+    console.error('[verispec] onPageUpdated', e);
+    return { error: e?.message || String(e) };
+  }
+}
 
 // --------------------------------------------------------- Done gate ---
 

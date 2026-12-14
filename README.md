@@ -6,7 +6,7 @@
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-6E5DC6"></a>
   <img alt="Built on Atlassian Forge" src="https://img.shields.io/badge/built%20on-Atlassian%20Forge-0C66E4">
   <img alt="Rovo MCP" src="https://img.shields.io/badge/Rovo-MCP%20%2B%20Agent-8270DB">
-  <img alt="Tests: 39 passing" src="https://img.shields.io/badge/tests-39%20passing-22A06B">
+  <img alt="Tests: 45 passing" src="https://img.shields.io/badge/tests-45%20passing-22A06B">
   <img alt="Node 22" src="https://img.shields.io/badge/node-22-5E4DB2">
   <img alt="Codegeist 2026" src="https://img.shields.io/badge/Codegeist-2026-172B4D">
 </p>
@@ -189,11 +189,13 @@ A shot-by-shot script for the under-5-minute video is in [`DEMO_SCRIPT.md`](DEMO
 
 | Module | What it does |
 | --- | --- |
-| `macro` **VeriSpec model check** (Confluence, Custom UI) | State graph, step-through counterexample replay, findings with citations, unparsed sentences, 1-click blocker filing, attach the contract to a Jira issue |
-| `jira:issuePanel` **VeriSpec** | Receipt card (score, signature, contract match, commit, agent), the issue's invariants, state machine view, generated JS and Python tests, receipt history |
+| `macro` **VeriSpec model check** (Confluence, Custom UI) | State graph, step-through counterexample replay, findings with citations, unparsed sentences, 1-click sample demo loader & fixed/buggy toggle, 1-click blocker filing, attach contract to a Jira issue |
+| `jira:issuePanel` **VeriSpec** | Receipt card (score, signature, contract match, witness replay, commit, agent), the issue's invariants, state machine view, generated JS and Python tests, receipt history |
+| `jira:projectPage` **VeriSpec** | Project dashboard listing every checked spec, its verdict, linked Jira issues with live receipt scores & Done gate status, and filed contradiction blockers |
 | `jira:workflowValidator` **VeriSpec proof receipt required** | The Done gate. Reads only app storage, verifies the HMAC signature and contract hash, fails closed on any error |
-| `rovo:mcp` **VeriSpec** | Exposes `get_formal_contract`, `generate_property_tests`, `submit_proof_receipt` and `check_confluence_spec` to Claude Code, Cursor and other MCP clients |
-| `rovo:agent` **VeriSpec Formalizer** | Explains findings, and formalizes sentences the compiler could not read, with verbatim quotes that are checked before anything is saved |
+| `trigger` (`avi:confluence:updated:page`) | Re-checks edited specs and dependent parent specs on publish, comments on Confluence if rules break, expires stale Jira receipts, `@mentions` the assignee, and moves Done issues back to In Progress (best-effort) |
+| `rovo:mcp` **VeriSpec** | Exposes `get_formal_contract`, `generate_property_tests`, `submit_proof_receipt`, `check_confluence_spec` and `verify_proposed_fix` to Claude Code, Cursor and other MCP clients |
+| `rovo:agent` **VeriSpec Formalizer** | Explains counterexamples in plain English, proposes minimal fixes verified in memory by the model checker before presenting them, and formalizes unparsed sentences with verbatim quotes |
 | Teamwork Graph | The macro asks the graph for pages linked to the spec (`confluencePageLinkedConfluencePages`) and checks them together. Page links in the body are the fallback |
 
 Codegeist bonus categories covered: **Rovo MCP**, **Rovo agents** and **Teamwork Graph**.
@@ -248,7 +250,7 @@ forge install --site <your-site>.atlassian.net --product jira
 forge install --site <your-site>.atlassian.net --product confluence
 ```
 
-Install Jira first. A known Forge issue can stop cross-product apps from exposing MCP tools when Confluence comes first.
+**Install Jira first.** A known Forge issue can stop cross-product apps from exposing MCP tools when Confluence comes first.
 
 Optional: `forge variables set VERISPEC_REQUIRE_CONTRACT true` makes the Done gate also block issues that have no VeriSpec contract. By default those pass.
 
@@ -268,6 +270,14 @@ In the Jira project's workflow editor, select the transition into **Done**, add 
 
 ### Load the demo pages
 
+**Option A — 1-click inside Confluence (fastest for testing a shared install):**
+
+1. Create a blank Confluence page in any space, type `/VeriSpec`, insert **VeriSpec model check**, and publish.
+2. Click **Load sample demo**. VeriSpec creates **Fulfillment Runbook** (buggy version) in the same space, updates the current page into **Billing Policy v2** (keeping the macro on the page and linking to the Runbook), and immediately runs the model check.
+3. Later, click **Switch Runbook to fixed** right in the macro header to update the Runbook and re-check (no CLI or API token needed).
+
+**Option B — From your terminal with the seed script:**
+
 1. In Jira, create a project with key `SHOP` and an issue `SHOP-42` "Implement the order state machine".
 2. Create a Confluence space (key `DEMO`, or your own), then run from your computer:
 
@@ -284,16 +294,18 @@ It creates **Fulfillment Runbook** (with the bad exceptions) and **Billing Polic
 3. Edit Billing Policy v2, type `/VeriSpec`, insert the macro and publish.
 4. Later, `node scripts/seed-confluence.mjs --fix` switches the runbook to the corrected text for step 6 of the demo.
 
+For coding agents, [`demo/agent-workspace/SKILL.md`](demo/agent-workspace/SKILL.md) documents the four MCP tool calls in order.
+
 ## Try it without an Atlassian site
 
 Everything except the Atlassian UI runs locally:
 
 ```bash
 npm install
-npm test               # 39 tests: compiler, checker, test generator, receipts, Forge flows on a fake site, UI smoke tests
+npm test               # 45 tests: compiler, checker, patch verifier, test generator, receipts, Forge flows & triggers on a fake site, UI smoke tests
 npm run demo           # check the demo pages in the terminal: 3 violated invariants, a deadlock, a privilege bypass
 npm run demo:fixed     # the corrected runbook: 4/4 invariants proven
-npm run preview        # builds static/ui/preview/macro.html and panel.html with real data from the demo
+npm run preview        # builds static/ui/preview/macro.html, panel.html and dashboard.html with real data from the demo
 npm run art            # regenerates the images in docs/images (needs: pip install cairosvg)
 ```
 
@@ -355,7 +367,8 @@ A bounded check never claims *proven*.
 ## Security model
 
 - **The gate trusts only app storage.** Receipts and contracts live in Forge KVS under the issue id. The issue properties `verispec.contract` and `verispec.receipt` are mirrors for display and search, so editing them cannot open the gate.
-- **Signed receipts.** HMAC-SHA256 over canonical JSON, keyed by the encrypted `VERISPEC_SIGNING_KEY` (or a generated KVS secret if unset). The receipt binds the issue, the contract hash, the suite hash, the results, the commit and the agent. If the spec changes, the old receipt stops matching and the gate closes.
+- **Signed receipts & witness replay.** HMAC-SHA256 over canonical JSON, keyed by the encrypted `VERISPEC_SIGNING_KEY` (or a generated KVS secret if unset). The receipt binds the issue, the contract hash, the suite hash, the results, the commit and the agent. If the spec changes, the old receipt stops matching and the gate closes. Before signing, VeriSpec also replays each transition witness trace submitted by the test runner against the current model as a consistency proof.
+- **Trust boundary.** A Verification Receipt proves that a complete result set for the current contract and generated suite was submitted to and accepted by VeriSpec, bound to the contract hash, the suite hash, the commit, and the submitting agent. It does not by itself prove honest execution, so for high assurance the generated suite should run in CI, where the runner submits results and the coding agent never touches the submission path.
 - **Fails closed.** Any error in the validator blocks the transition with a readable reason.
 - **Acts as the user.** Reads and writes run as the signed-in person. Where Forge needs the app identity (MCP calls), VeriSpec checks that person's Jira or Confluence permission explicitly first, and denies otherwise.
 - **Private analysis cache.** Results are cached per account, so one person's analysis never shows pages another cannot read.
@@ -370,7 +383,9 @@ A bounded check never claims *proven*.
 - [ ] Moving SHOP-42 to Done is blocked with "No Verification Receipt yet"
 - [ ] Claude Code: get_formal_contract → generate_property_tests → run → submit_proof_receipt. The first run is rejected; the fixed run gives "12/12 properties proven" and the gate opens
 - [ ] Run the seed script with `--fix`, press Check spec again: verified, and an older receipt no longer matches
-- [ ] Ask the Rovo agent about the freight sentence; its proposal is quote-checked and type-checked
+- [ ] Ask the Rovo agent to explain INV-4 in plain English and propose a verified minimal fix (`verify_proposed_fix`), then ask about the freight sentence (`propose_formal_model`)
+- [ ] Edit and publish Fulfillment Runbook manually: confirm VeriSpec comments on the Confluence page when an invariant breaks, comments/`@mentions` the assignee on SHOP-42 when its receipt expires, and reopens SHOP-42 to In Progress
+- [ ] Open **VeriSpec** in the Jira project sidebar (`jira:projectPage`) and verify the dashboard lists Billing Policy v2, SHOP-42's receipt score, and filed contradiction blockers
 
 ## Project layout
 

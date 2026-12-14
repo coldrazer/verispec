@@ -42,7 +42,7 @@ export async function mountPanel(root, ctx) {
       h('dt', {}, 'Contract'), h('dd', {}, r.stale ? 'An older version of the spec. Run the tests again.' : h('code', {}, r.contractHash.slice(0, 16))),
       r.commit ? [h('dt', {}, 'Commit'), h('dd', {}, h('code', {}, String(r.commit).slice(0, 12)), r.repository ? ` in ${r.repository}` : '')] : null,
       r.agent ? [h('dt', {}, 'Run by'), h('dd', {}, r.agent)] : null,
-      r.coverage ? [h('dt', {}, 'Coverage'), h('dd', {}, `${r.coverage.configurations} spec states, ${r.coverage.commandsTried} commands, ${r.coverage.randomWalks} random walks`)] : null,
+      r.coverage ? [h('dt', {}, 'Coverage'), h('dd', {}, `${r.coverage.configurations} spec states, ${r.coverage.commandsTried} commands, ${r.coverage.randomWalks} random walks${r.witnessesChecked ? `, ${r.witnessesChecked} witnesses replayed` : ''}`)] : null,
       h('dt', {}, 'Issued'), h('dd', {}, ago(r.issuedAt))),
     r.reasons?.length ? h('ul.vs-reasons', {}, ...r.reasons.slice(0, 6).map((x) => h('li', {}, x))) : null)
     : h('section.vs-receipt.is-none', {}, h('p', {}, 'No Verification Receipt yet. A coding agent can fetch the contract and tests through the VeriSpec MCP server, or a developer can download the tests below.'));

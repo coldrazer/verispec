@@ -6,8 +6,10 @@ import { compileDocuments } from '../core/cnl.js';
 import { compactIR, buildModel } from '../core/ir.js';
 import { propertyIds, suiteHashes, generatePropertyTests } from '../core/testgen.js';
 import { evaluateSubmission, signReceipt, verifySignature, gateDecision } from '../core/receipt.js';
-import { textToAdf } from '../core/adf.js';
-import { fetchSpecPages, fetchPage, canReadPage, pageText, parsePageRef } from './confluence.js';
+import { applySpecPatch, plainEnglishFinding } from '../core/patch.js';
+import { textToAdf, mentionCommentAdf } from '../core/adf.js';
+import { fetchSpecPages, fetchPage, findPageByTitle, createPage, updatePage, addFooterComment, extractMacroNodes, canReadPage, pageText, parsePageRef } from './confluence.js';
+import { BILLING_POLICY_TITLE, RUNBOOK_TITLE, DEMO_BILLING_POLICY_MD, DEMO_RUNBOOK_BUGGY_MD, DEMO_RUNBOOK_FIXED_MD } from './demo-specs.js';
 import * as jira from './jira.js';
 import * as store from './storage.js';
 import { isAuthError } from './http.js';
@@ -92,6 +94,16 @@ function applySupplement(ir, supplement) {
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
 
+function detectDemoState(docs, stored) {
+  const runbook = docs.find((d) => d.title === RUNBOOK_TITLE);
+  if (runbook) {
+    const txt = norm(pageText(runbook.adf));
+    const variant = txt.includes('resolve a dispute') ? 'fixed' : 'buggy';
+    return { runbookPageId: runbook.pageId, runbookUrl: runbook.url, variant };
+  }
+  return stored || null;
+}
+
 export async function analyzeSpec(accountId, { pageId, linkedPageIds = [], maxMs = 12000 }) {
   const id = parsePageRef(pageId);
   if (!id) throw new UserError('Give a Confluence page id or page link.');
@@ -99,15 +111,116 @@ export async function analyzeSpec(accountId, { pageId, linkedPageIds = [], maxMs
     (mode) => fetchSpecPages(mode, id, linkedPageIds),
     () => canReadPage(accountId, id));
   const { ir, stats } = compileDocuments(docs);
-  const supplement = await store.loadSupplement(id);
+  const [supplement, storedDemo] = await Promise.all([store.loadSupplement(id), store.loadDemoState(id)]);
   const merged = applySupplement(ir, supplement);
   const result = analyzeIR(merged, { stats, maxMs });
-  const view = toView(result, { rootPageId: id, rootTitle: docs[0].title, rootUrl: docs[0].url, skipped, discovered, aiAssisted: (supplement?.elements || []).length });
+  const demo = detectDemoState(docs, storedDemo);
+  const view = toView(result, { rootPageId: id, rootTitle: docs[0].title, rootUrl: docs[0].url, skipped, discovered, aiAssisted: (supplement?.elements || []).length, demo });
   await store.saveAnalysis(id, accountId, view).catch(() => {});
+  if (merged.states.length || merged.events.length) {
+    await store.markSpecPage(id).catch(() => {});
+    for (const src of view.sources) {
+      if (src.pageId !== id) await store.registerDependent(src.pageId, id).catch(() => {});
+    }
+  }
   return view;
 }
 
 export const cachedAnalysis = (pageId, accountId) => store.loadAnalysis(parsePageRef(pageId), accountId);
+
+// ------------------------------------------------------------ demo seed ---
+
+const wikiOriginOf = (url) => {
+  const m = /^(https?:\/\/[^/]+\/wiki)/i.exec(String(url || ''));
+  return m ? m[1] : '';
+};
+
+const fullUrl = (page, fallbackBase) => {
+  if (page?.url && /^https?:\/\//i.test(page.url)) return page.url;
+  const rel = page?.url || `/pages/${page?.pageId}`;
+  return fallbackBase ? `${fallbackBase}${rel.startsWith('/') ? rel : `/${rel}`}` : rel;
+};
+
+// Seed the sample demo directly from the Confluence macro:
+// creates/updates Fulfillment Runbook in the same space, then turns the
+// current page into Billing Policy v2 (preserving the macro node on the page)
+// and links to the Runbook so Teamwork Graph has a real link to discover.
+export async function loadDemoSpecs(accountId, { pageId }) {
+  const id = parsePageRef(pageId);
+  if (!id) throw new UserError('Could not determine the current Confluence page.');
+  const root = await fetchPage('user', id);
+  if (!root.spaceId) throw new UserError('Could not determine the Confluence space for this page.');
+  const base = wikiOriginOf(root.url);
+
+  const existingRb = await findPageByTitle('user', root.spaceId, RUNBOOK_TITLE);
+  if (existingRb && existingRb.pageId === id) {
+    throw new UserError(`Insert the VeriSpec macro on a blank page, not on ${RUNBOOK_TITLE} itself.`);
+  }
+  const rbAdf = textToAdf(DEMO_RUNBOOK_BUGGY_MD);
+  let runbook;
+  if (existingRb) {
+    const freshRb = await fetchPage('user', existingRb.pageId);
+    runbook = await updatePage('user', {
+      pageId: freshRb.pageId, title: RUNBOOK_TITLE, adf: rbAdf,
+      versionNumber: freshRb.version, message: 'VeriSpec sample demo (buggy runbook)',
+    });
+  } else {
+    runbook = await createPage('user', { spaceId: root.spaceId, title: RUNBOOK_TITLE, adf: rbAdf });
+  }
+
+  const runbookUrl = fullUrl(runbook, base);
+  const policyMd = DEMO_BILLING_POLICY_MD.replace('FULFILLMENT_RUNBOOK_URL', runbookUrl);
+  const policyAdf = textToAdf(policyMd);
+  const macros = extractMacroNodes(root.adf);
+  if (macros.length) policyAdf.content.push(...macros);
+
+  const freshRoot = await fetchPage('user', id);
+  await updatePage('user', {
+    pageId: id, title: BILLING_POLICY_TITLE, adf: policyAdf,
+    versionNumber: freshRoot.version, message: 'VeriSpec sample demo loaded',
+  });
+
+  const demo = { runbookPageId: runbook.pageId, runbookUrl, variant: 'buggy' };
+  await store.saveDemoState(id, demo);
+  return analyzeSpec(accountId, { pageId: id, linkedPageIds: [runbook.pageId] });
+}
+
+// Toggle Fulfillment Runbook between the buggy and fixed versions. Always
+// reads the Runbook's current version first so repeated toggles never hit a
+// Confluence version conflict.
+export async function toggleDemoRunbook(accountId, { pageId, variant }) {
+  const id = parsePageRef(pageId);
+  if (!id) throw new UserError('Could not determine the current Confluence page.');
+  let demo = await store.loadDemoState(id);
+  let runbookId = demo?.runbookPageId || null;
+  if (!runbookId) {
+    const { docs } = await fetchSpecPages('user', id);
+    const linked = docs.find((d) => d.title === RUNBOOK_TITLE);
+    if (linked) runbookId = linked.pageId;
+    else if (docs[0]?.spaceId) {
+      const found = await findPageByTitle('user', docs[0].spaceId, RUNBOOK_TITLE);
+      if (found) runbookId = found.pageId;
+    }
+  }
+  if (!runbookId) throw new UserError(`${RUNBOOK_TITLE} was not found in this space. Load the sample demo first.`);
+
+  const currentRb = await fetchPage('user', runbookId);
+  const isFixedNow = norm(pageText(currentRb.adf)).includes('resolve a dispute');
+  const nextVariant = variant === 'fixed' || variant === 'buggy' ? variant : (isFixedNow ? 'buggy' : 'fixed');
+  const nextMd = nextVariant === 'fixed' ? DEMO_RUNBOOK_FIXED_MD : DEMO_RUNBOOK_BUGGY_MD;
+
+  const updated = await updatePage('user', {
+    pageId: currentRb.pageId,
+    title: RUNBOOK_TITLE,
+    adf: textToAdf(nextMd),
+    versionNumber: currentRb.version,
+    message: nextVariant === 'fixed' ? 'VeriSpec sample demo (fixed runbook)' : 'VeriSpec sample demo (buggy runbook)',
+  });
+
+  const nextDemo = { runbookPageId: currentRb.pageId, runbookUrl: updated.url || currentRb.url, variant: nextVariant };
+  await store.saveDemoState(id, nextDemo);
+  return analyzeSpec(accountId, { pageId: id, linkedPageIds: [currentRb.pageId] });
+}
 
 // ------------------------------------------------------------- contract ---
 
@@ -142,6 +255,11 @@ export async function attachContract(accountId, { issueKey, view }) {
   const contract = contractFromView(view, { issueKey: issue.key, accountId });
   await store.saveContract(issue.id, contract);
   await store.saveContractView(issue.id, view).catch(() => {});
+  await store.registerSpecIssue(view.rootPageId, { issueId: issue.id, issueKey: issue.key, projectKey: issue.projectKey }).catch(() => {});
+  await store.upsertProjectIssue(issue.projectKey, {
+    issueId: issue.id, issueKey: issue.key, summary: issue.summary || '',
+    specPageId: view.rootPageId, specTitle: view.rootTitle, specUrl: view.rootUrl || null,
+  }).catch(() => {});
   await jira.setIssueProperty(issue.mode, issue.key, 'verispec.contract', contractMirror(contract)).catch(() => {});
   if (!previous || previous.contractHash !== contract.contractHash) {
     const lines = [
@@ -320,6 +438,16 @@ export async function fileBlocker(accountId, { pageId, findingId, projectKey, bl
   if (blocksIssueKey) {
     linked = await jira.addBlocksLink('user', created.key, blocksIssueKey).then(() => blocksIssueKey).catch((e) => `not linked (${e.message})`);
   }
+  await store.recordProjectBlocker(projectKey, {
+    key: created.key,
+    summary: `Spec contradiction: ${finding.title}`,
+    findingTitle: finding.title,
+    specPageId: view.rootPageId,
+    specTitle: view.rootTitle,
+    specUrl: view.rootUrl || null,
+    blocksIssueKey: blocksIssueKey || null,
+    createdAt: new Date().toISOString(),
+  }).catch(() => {});
   return { key: created.key, id: created.id, linked };
 }
 
@@ -392,6 +520,292 @@ export function agentSummary(view) {
 
 export async function checkSpecForAgent(accountId, { page }) {
   return agentSummary(await analyzeSpec(accountId, { pageId: page, maxMs: 30000 }));
+}
+
+// ------------------------------------ plain-English trace & verified fix ---
+
+// Simulate a proposed minimal spec fix in memory and model-check it before the
+// agent shows it to a user. Never modifies Confluence.
+export async function verifyProposedFix(accountId, { page, findingId, patch }) {
+  const id = parsePageRef(page);
+  if (!id) throw new UserError('Give a Confluence page id or page link.');
+  let parsedPatch;
+  try { parsedPatch = typeof patch === 'string' ? JSON.parse(patch) : patch; } catch {
+    throw new UserError('patch must be valid JSON.');
+  }
+  if (!parsedPatch || typeof parsedPatch !== 'object' || Array.isArray(parsedPatch)) {
+    throw new UserError('patch must be a JSON object with removeRules, updateRules, addRules, etc.');
+  }
+  const before = await analyzeSpec(accountId, { pageId: id, maxMs: 15000 });
+  const targetFinding = (findingId
+    ? before.check.findings.find((f) => f.id === findingId || f.invariantId === findingId)
+    : null) || before.check.findings.find((f) => f.severity === 'error') || before.check.findings[0] || null;
+  const plainEnglish = plainEnglishFinding(before.entity, targetFinding);
+
+  const { ir: patchedIr, changes, warnings } = applySpecPatch(before.ir, parsedPatch);
+  const afterResult = analyzeIR(patchedIr, { maxMs: 15000 });
+  const beforeErrTitles = new Set(before.check.findings.filter((f) => f.severity === 'error').map((f) => f.title));
+  const afterErrors = afterResult.check.findings.filter((f) => f.severity === 'error');
+  const newErrors = afterErrors.filter((f) => !beforeErrTitles.has(f.title)).map((f) => ({ title: f.title, message: f.message }));
+  const targetResolved = targetFinding
+    ? !afterResult.check.findings.some((f) =>
+      (targetFinding.invariantId && f.invariantId === targetFinding.invariantId)
+      || f.title === targetFinding.title)
+    : afterResult.summary.verdict === 'verified';
+  const verified = afterResult.summary.verdict === 'verified';
+
+  return {
+    spec: before.rootTitle,
+    verified,
+    targetResolved,
+    plainEnglish,
+    diff: changes,
+    warnings,
+    before: {
+      verdict: before.summary.verdict,
+      proven: `${before.summary.proven}/${before.summary.invariants}`,
+      errors: before.summary.errors,
+    },
+    after: {
+      verdict: afterResult.summary.verdict,
+      proven: `${afterResult.summary.proven}/${afterResult.summary.invariants}`,
+      errors: afterResult.summary.errors,
+      checked: `${afterResult.check.stats.states} reachable configurations, ${afterResult.check.stats.transitions} transitions${afterResult.check.complete ? ', exhaustive' : ', bounded'}`,
+      remainingFindings: afterResult.check.findings.slice(0, 10).map((f) => ({ id: f.id, severity: f.severity, title: f.title, message: f.message })),
+    },
+    newErrors,
+    guidance: verified
+      ? 'The proposed minimal fix verifies cleanly across every reachable state. Present the plain-English explanation and the exact Confluence edits from diff to the user.'
+      : 'The proposed fix does NOT verify cleanly yet. Refine the patch to fix the remainingFindings and call verify_proposed_fix again before showing a fix to the user.',
+  };
+}
+
+// ----------------------------------------- publish trigger & stale gates ---
+
+function publishCommentText(view, updatedTitle) {
+  const errs = view.check.findings.filter((f) => f.severity === 'error');
+  const lines = [
+    `VeriSpec re-checked **${view.rootTitle}** after **${updatedTitle}** was published and found **${errs.length} problem${errs.length === 1 ? '' : 's'}** (${view.summary.proven}/${view.summary.invariants} invariants proven).`,
+  ];
+  for (const f of errs.slice(0, 5)) {
+    lines.push(`- **${f.title}**: ${f.message}`);
+    if (f.trace?.steps?.length) {
+      const path = [f.trace.start.state, ...f.trace.steps.map((s) => `${s.role} ${s.verb} → ${s.to}`)].join(' | ');
+      lines.push(`  Shortest trace: ${path}`);
+    }
+  }
+  lines.push(`Contract \`${view.contractHash.slice(0, 16)}\` · checked ${view.check.stats.states} reachable configurations, no LLM involved.`);
+  return lines.join('\n');
+}
+
+// Triggered by avi:confluence:updated:page. Runs in app context (no user
+// session): re-checks the edited page and any root spec pages that depend on
+// it, comments on Confluence if rules break, and expires/reopens linked Jira
+// issues whose Verification Receipts no longer match the updated contract.
+export async function handleConfluencePageUpdated(event) {
+  const updatedId = parsePageRef(event?.content?.id || event?.pageId);
+  if (!updatedId) return { checked: [], commented: false, expiredIssues: [] };
+  const versionMsg = String(event?.content?.version?.message || event?.version?.message || '');
+  const isDemoSeed = versionMsg.startsWith('VeriSpec sample demo');
+
+  const [dependents, knownSelf] = await Promise.all([
+    store.loadDependents(updatedId),
+    store.isKnownSpecPage(updatedId),
+  ]);
+  const rootIds = [...new Set([...dependents, ...(knownSelf ? [updatedId] : [])])];
+
+  // If the page hasn't been seen before, check whether it looks like a spec page.
+  let updatedTitle = event?.content?.title || `Page ${updatedId}`;
+  if (!rootIds.length) {
+    try {
+      const page = await fetchPage('app', updatedId);
+      updatedTitle = page.title || updatedTitle;
+      const { ir } = compileDocuments([page]);
+      if (ir.states.length || ir.events.length) {
+        rootIds.push(updatedId);
+        await store.markSpecPage(updatedId).catch(() => {});
+      }
+    } catch {
+      return { checked: [], commented: false, expiredIssues: [] };
+    }
+  }
+  if (!rootIds.length) return { checked: [], commented: false, expiredIssues: [] };
+
+  const checked = [];
+  let commented = false;
+  const expiredIssues = [];
+
+  for (const rootId of rootIds) {
+    let docs, skipped, discovered;
+    try {
+      ({ docs, skipped, discovered } = await fetchSpecPages('app', rootId));
+    } catch {
+      continue;
+    }
+    const editedDoc = docs.find((d) => d.pageId === updatedId);
+    if (editedDoc?.title) updatedTitle = editedDoc.title;
+
+    const { ir, stats } = compileDocuments(docs);
+    if (!ir.states.length && !ir.events.length) continue;
+    const [supplement, storedDemo] = await Promise.all([store.loadSupplement(rootId), store.loadDemoState(rootId)]);
+    const merged = applySupplement(ir, supplement);
+    const result = analyzeIR(merged, { stats, maxMs: 12000 });
+    const view = toView(result, {
+      rootPageId: rootId, rootTitle: docs[0].title, rootUrl: docs[0].url,
+      skipped, discovered, aiAssisted: (supplement?.elements || []).length,
+      demo: detectDemoState(docs, storedDemo),
+    });
+    for (const src of view.sources) {
+      if (src.pageId !== rootId) await store.registerDependent(src.pageId, rootId).catch(() => {});
+    }
+    checked.push({ rootPageId: rootId, rootTitle: view.rootTitle, verdict: view.summary.verdict, contractHash: view.contractHash });
+
+    // 1. Re-check on publish: comment on the published Confluence page if broken.
+    if (!isDemoSeed) {
+      const markerKey = `${updatedId}:${rootId}`;
+      const last = await store.loadPublishMarker(markerKey);
+      if (view.summary.errors > 0 && last?.contractHash !== view.contractHash) {
+        await addFooterComment('app', updatedId, textToAdf(publishCommentText(view, updatedTitle))).catch(() => {});
+        await store.savePublishMarker(markerKey, { contractHash: view.contractHash, hadErrors: true, commentedAt: new Date().toISOString() }).catch(() => {});
+        commented = true;
+      } else if (view.summary.verdict === 'verified' && last?.hadErrors) {
+        const okText = `VeriSpec re-checked **${view.rootTitle}** after **${updatedTitle}** was published: all ${view.summary.proven}/${view.summary.invariants} invariants are now proven across ${view.check.stats.states} reachable configurations.`;
+        await addFooterComment('app', updatedId, textToAdf(okText)).catch(() => {});
+        await store.savePublishMarker(markerKey, { contractHash: view.contractHash, hadErrors: false, commentedAt: new Date().toISOString() }).catch(() => {});
+        commented = true;
+      }
+    }
+
+    // 2. Expire receipts on linked Jira issues, notify assignee, best-effort reopen.
+    const linkedIssues = await store.loadSpecIssues(rootId);
+    for (const entry of linkedIssues) {
+      const [prevContract, receipt] = await Promise.all([store.loadContract(entry.issueId), store.loadReceipt(entry.issueId)]);
+      if (!prevContract || prevContract.contractHash === view.contractHash) continue;
+
+      const nextContract = contractFromView(view, { issueKey: entry.issueKey, accountId: null });
+      await store.saveContract(entry.issueId, nextContract);
+      await store.saveContractView(entry.issueId, view).catch(() => {});
+      await jira.setIssueProperty('app', entry.issueKey, 'verispec.contract', contractMirror(nextContract)).catch(() => {});
+
+      const hadAccepted = receipt && receipt.status === 'accepted' && receipt.contractHash !== nextContract.contractHash;
+      if (!hadAccepted) continue;
+
+      let issue = null;
+      try { issue = await jira.getIssue('app', entry.issueKey); } catch { /* ignore */ }
+      let reopened = { transitioned: false, reason: 'Issue was not in Done.' };
+      if (issue?.statusCategory === 'done') {
+        reopened = await jira.reopenToInProgress('app', entry.issueKey);
+      }
+
+      const lines = [
+        `The Confluence spec **${updatedTitle}** changed, so this issue's earlier Verification Receipt (\`${receipt.passed}/${receipt.total}\`, contract \`${receipt.contractHash.slice(0, 12)}\`) has expired.`,
+        `- New contract: \`${nextContract.contractHash.slice(0, 16)}\` (verdict: **${nextContract.verdict}**, ${view.summary.proven}/${view.summary.invariants} invariants proven)`,
+      ];
+      if (reopened.transitioned) lines.push(`- Moved this issue back to **${reopened.to}** until a new Verification Receipt is submitted.`);
+      else if (issue?.statusCategory === 'done') lines.push(`- Could not move this issue out of **${issue.status}** automatically (${reopened.reason}). Move it back manually and re-run verification.`);
+      lines.push(nextContract.verdict === 'verified'
+        ? '- Regenerate and re-run the VeriSpec property tests, then call `submit_proof_receipt` to re-open the Done gate.'
+        : '- Fix the spec contradictions in Confluence first, then re-verify the implementation.');
+
+      await jira.addComment('app', entry.issueKey, mentionCommentAdf(issue?.assignee, lines.join('\n'))).catch(() => {});
+      expiredIssues.push({
+        issueKey: entry.issueKey,
+        previousContractHash: prevContract.contractHash,
+        contractHash: nextContract.contractHash,
+        notified: issue?.assignee?.displayName || null,
+        reopened: reopened.transitioned,
+        movedTo: reopened.to || null,
+      });
+    }
+  }
+
+  return { checked, commented, expiredIssues };
+}
+
+// --------------------------------------------------- project dashboard ---
+
+// Jira projectPage view: every checked spec linked to this project, its live
+// verdict, linked issues with receipt scores and gate status, and open blockers.
+export async function projectDashboard(accountId, { projectKey }) {
+  const key = String(projectKey || '').trim().toUpperCase();
+  if (!key) throw new UserError('Could not determine the Jira project.');
+  const [idx, signKey] = await Promise.all([store.loadProjectIndex(key), store.signingKey()]);
+
+  const hydrated = await Promise.all((idx.issues || []).map(async (item) => {
+    const [contract, receipt] = await Promise.all([store.loadContract(item.issueId), store.loadReceipt(item.issueId)]);
+    if (!contract) return null;
+    const gate = gateDecision({ contract, receipt, key: signKey });
+    const stale = Boolean(receipt && receipt.contractHash !== contract.contractHash);
+    const sigOk = Boolean(receipt && verifySignature(receipt, signKey));
+    return {
+      issueId: item.issueId,
+      issueKey: item.issueKey,
+      summary: item.summary || '',
+      specPageId: contract.specPageId,
+      specTitle: contract.specTitle,
+      specUrl: contract.specUrl || item.specUrl || null,
+      verdict: contract.verdict,
+      invariants: contract.summary?.invariants ?? 0,
+      proven: contract.summary?.proven ?? 0,
+      errors: contract.summary?.errors ?? 0,
+      contractHash: contract.contractHash,
+      linkedAt: contract.linkedAt,
+      gate,
+      receipt: receipt ? {
+        status: receipt.status,
+        passed: receipt.passed,
+        total: receipt.total,
+        stale,
+        signatureValid: sigOk,
+        agent: receipt.agent || null,
+        commit: receipt.commit || null,
+        issuedAt: receipt.issuedAt,
+      } : null,
+    };
+  }));
+
+  const rows = hydrated.filter(Boolean);
+  const bySpec = new Map();
+  for (const row of rows) {
+    if (!bySpec.has(row.specPageId)) {
+      bySpec.set(row.specPageId, {
+        specPageId: row.specPageId,
+        specTitle: row.specTitle,
+        specUrl: row.specUrl,
+        verdict: row.verdict,
+        invariants: row.invariants,
+        proven: row.proven,
+        errors: row.errors,
+        contractHash: row.contractHash,
+        issues: [],
+        blockers: [],
+      });
+    }
+    bySpec.get(row.specPageId).issues.push(row);
+  }
+
+  const blockers = idx.blockers || [];
+  for (const b of blockers) {
+    if (b.specPageId && bySpec.has(b.specPageId)) {
+      bySpec.get(b.specPageId).blockers.push(b);
+    }
+  }
+
+  const specs = [...bySpec.values()];
+  return {
+    projectKey: key,
+    summary: {
+      specs: specs.length,
+      verifiedSpecs: specs.filter((s) => s.verdict === 'verified').length,
+      brokenSpecs: specs.filter((s) => s.verdict !== 'verified').length,
+      issues: rows.length,
+      readyIssues: rows.filter((r) => r.gate.allowed).length,
+      blockedIssues: rows.filter((r) => !r.gate.allowed).length,
+      blockers: blockers.length,
+    },
+    specs,
+    blockers,
+  };
 }
 
 // ----------------------------------------------------------- the gate ---

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // VeriSpec property tests for SHOP-42: Order
 // contract 8ced240bc4c37d2ca7c1471df24dd2921503a85048e6348e98a88786c2088bdd
-// suite    3ef7f9103c92f300855b5d8ff133d2641164536d03729b27e06dd36b72ff42ae
+// suite    1e1bbcd6b2def6651f83daf50df185319d2519e9924d587030f7c25f88fc7df2
 // Generated deterministically from the verified spec. Do not edit: regenerate with
 // the generate_property_tests tool if the spec changes.
 //
@@ -12,7 +12,7 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
 const CONTRACT_HASH = "8ced240bc4c37d2ca7c1471df24dd2921503a85048e6348e98a88786c2088bdd";
-const SUITE_HASH = "3ef7f9103c92f300855b5d8ff133d2641164536d03729b27e06dd36b72ff42ae";
+const SUITE_HASH = "1e1bbcd6b2def6651f83daf50df185319d2519e9924d587030f7c25f88fc7df2";
 const ENTITY = "Order";
 const INITIAL = "Draft";
 const INITIAL_VARS = {"labelPrinted":false,"paymentCaptured":false};
@@ -69,6 +69,7 @@ const enabledRules = (m, c) => RULES.filter((r) => r.verb === c.verb && r.roles.
 const stepModel = (m, r) => { const vars = { ...m.vars, ...r.effect(m, onceOf(m)) }; const visited = new Set(m.visited); visited.add(r.to); return { state: r.to, vars, visited }; };
 
 const results = Object.fromEntries(PROPERTIES.map((p) => [p, { id: p, status: 'pass', checks: 0, failure: null }]));
+const witnesses = {};
 const fail = (prop, seq, message) => { const r = results[prop]; if (r && r.status === 'pass') { r.status = 'fail'; r.failure = { sequence: seq.map((c) => c.role + ':' + c.verb), message }; } };
 
 async function run(seq, adapterFactory) {
@@ -96,6 +97,7 @@ async function run(seq, adapterFactory) {
       const match = allowed.find((r) => r.to === obs.state && Object.entries(r.effect(m, onceOf(m))).every(([k, v]) => !(obs.vars && k in obs.vars) || obs.vars[k] === v));
       if (!match) { fail('GUARD:' + c.verb, done, '"' + c.verb + '" moved the ' + ENTITY + ' to ' + obs.state + ' with ' + JSON.stringify(obsVars) + ', but the spec allows ' + allowed.map((r) => r.to).join(' or ') + '.'); return { ok: false }; }
       m = stepModel(m, match);
+      if (!witnesses[match.id]) witnesses[match.id] = { rule: match.id, trace: done.map((x) => ({ role: x.role, verb: x.verb })), finalState: obs.state, finalVars: { ...obsVars } };
     } else if (obs.state !== m.state) { fail('GUARD:' + c.verb, done, 'Implementation rejected "' + c.verb + '" but still changed state to ' + obs.state + '.'); return { ok: false }; }
     const s = { state: obs.state, vars: obsVars };
     for (const inv of INVARIANTS) {
@@ -140,6 +142,7 @@ async function main() {
     verispec: 1, entity: ENTITY, contractHash: CONTRACT_HASH, suiteHash: SUITE_HASH, language: 'javascript',
     total: props.length, passed,
     coverage: { configurations: paths.size, commandsTried: tried, randomWalks: WALKS, implUnreachable },
+    witnesses: Object.values(witnesses),
     properties: props,
   };
   console.log(JSON.stringify(summary, null, 2));

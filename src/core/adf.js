@@ -132,15 +132,29 @@ export function textToAdf(text) {
 
 function inline(s) {
   const out = [];
-  const re = /`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)/g;
+  const re = /`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)]+)\)/g;
   let last = 0;
   let m;
   while ((m = re.exec(s))) {
     if (m.index > last) out.push({ type: 'text', text: s.slice(last, m.index) });
     if (m[1] !== undefined) out.push({ type: 'text', text: m[1], marks: [{ type: 'code' }] });
-    else out.push({ type: 'text', text: m[2], marks: [{ type: 'link', attrs: { href: m[3] } }] });
+    else if (m[2] !== undefined) out.push({ type: 'text', text: m[2], marks: [{ type: 'strong' }] });
+    else out.push({ type: 'text', text: m[3], marks: [{ type: 'link', attrs: { href: m[4] } }] });
     last = re.lastIndex;
   }
   if (last < s.length) out.push({ type: 'text', text: s.slice(last) });
   return out.length ? out : [{ type: 'text', text: ' ' }];
+}
+
+// Build a Jira ADF comment that starts with an optional @mention of the
+// assignee so Jira sends them a native notification when a receipt expires.
+export function mentionCommentAdf(assignee, text) {
+  const doc = textToAdf(text);
+  if (assignee?.accountId && doc.content.length && doc.content[0].type === 'paragraph') {
+    doc.content[0].content.unshift(
+      { type: 'mention', attrs: { id: String(assignee.accountId), text: `@${assignee.displayName || 'assignee'}` } },
+      { type: 'text', text: ' ' },
+    );
+  }
+  return doc;
 }

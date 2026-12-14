@@ -80,6 +80,7 @@ const enabledRules = (m, c) => RULES.filter((r) => r.verb === c.verb && r.roles.
 const stepModel = (m, r) => { const vars = { ...m.vars, ...r.effect(m, onceOf(m)) }; const visited = new Set(m.visited); visited.add(r.to); return { state: r.to, vars, visited }; };
 
 const results = Object.fromEntries(PROPERTIES.map((p) => [p, { id: p, status: 'pass', checks: 0, failure: null }]));
+const witnesses = {};
 const fail = (prop, seq, message) => { const r = results[prop]; if (r && r.status === 'pass') { r.status = 'fail'; r.failure = { sequence: seq.map((c) => c.role + ':' + c.verb), message }; } };
 
 async function run(seq, adapterFactory) {
@@ -107,6 +108,7 @@ async function run(seq, adapterFactory) {
       const match = allowed.find((r) => r.to === obs.state && Object.entries(r.effect(m, onceOf(m))).every(([k, v]) => !(obs.vars && k in obs.vars) || obs.vars[k] === v));
       if (!match) { fail('GUARD:' + c.verb, done, '"' + c.verb + '" moved the ' + ENTITY + ' to ' + obs.state + ' with ' + JSON.stringify(obsVars) + ', but the spec allows ' + allowed.map((r) => r.to).join(' or ') + '.'); return { ok: false }; }
       m = stepModel(m, match);
+      if (!witnesses[match.id]) witnesses[match.id] = { rule: match.id, trace: done.map((x) => ({ role: x.role, verb: x.verb })), finalState: obs.state, finalVars: { ...obsVars } };
     } else if (obs.state !== m.state) { fail('GUARD:' + c.verb, done, 'Implementation rejected "' + c.verb + '" but still changed state to ' + obs.state + '.'); return { ok: false }; }
     const s = { state: obs.state, vars: obsVars };
     for (const inv of INVARIANTS) {
@@ -151,6 +153,7 @@ async function main() {
     verispec: 1, entity: ENTITY, contractHash: CONTRACT_HASH, suiteHash: SUITE_HASH, language: 'javascript',
     total: props.length, passed,
     coverage: { configurations: paths.size, commandsTried: tried, randomWalks: WALKS, implUnreachable },
+    witnesses: Object.values(witnesses),
     properties: props,
   };
   console.log(JSON.stringify(summary, null, 2));
@@ -246,6 +249,7 @@ def step(m, r):
     return {"state": r["to"], "vars": v, "visited": m["visited"] | {r["to"]}}
 
 results = {p: {"id": p, "status": "pass", "checks": 0, "failure": None} for p in PROPERTIES}
+witnesses = {}
 def fail(prop, seq, msg):
     r = results.get(prop)
     if r and r["status"] == "pass":
@@ -280,6 +284,8 @@ def run(seq, factory):
             if not match:
                 fail("GUARD:" + c["verb"], done, "%r moved the %s to %s, but the spec allows %s." % (c["verb"], ENTITY, obs["state"], " or ".join(r["to"] for r in allowed))); return {"ok": False}
             m = step(m, match[0])
+            if match[0]["id"] not in witnesses:
+                witnesses[match[0]["id"]] = {"rule": match[0]["id"], "trace": [{"role": x["role"], "verb": x["verb"]} for x in done], "finalState": obs["state"], "finalVars": dict(ov)}
         elif obs["state"] != m["state"]:
             fail("GUARD:" + c["verb"], done, "Implementation rejected %r but changed state." % c["verb"]); return {"ok": False}
         s = {"state": obs["state"], "vars": ov}
@@ -316,6 +322,7 @@ def main():
     print(json.dumps({"verispec": 1, "entity": ENTITY, "contractHash": CONTRACT_HASH, "suiteHash": SUITE_HASH, "language": "python",
         "total": len(props), "passed": passed,
         "coverage": {"configurations": len(paths), "commandsTried": tried, "randomWalks": WALKS, "implUnreachable": unreachable},
+        "witnesses": list(witnesses.values()),
         "properties": props}, indent=2))
     sys.exit(0 if passed == len(props) else 1)
 

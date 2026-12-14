@@ -52,3 +52,58 @@ export const loadReceiptHistory = async (issueId) => (await kvs.get(`receipts:${
 // English compiler could not read. Kept per root spec page.
 export const loadSupplement = (pageId) => kvs.get(`supplement:${safe(pageId)}`);
 export const saveSupplement = (pageId, value) => kvs.set(`supplement:${safe(pageId)}`, value);
+
+// Sample demo link metadata (root page -> Fulfillment Runbook id & variant).
+export const loadDemoState = (pageId) => kvs.get(`demo:${safe(pageId)}`);
+export const saveDemoState = (pageId, value) => kvs.set(`demo:${safe(pageId)}`, value);
+
+// Reverse index: child spec page -> root spec pages that import/link it, so
+// editing Fulfillment Runbook triggers a re-check of Billing Policy v2.
+export const loadDependents = async (pageId) => (await kvs.get(`dependents:${safe(pageId)}`)) || [];
+export async function registerDependent(childPageId, rootPageId) {
+  const key = `dependents:${safe(childPageId)}`;
+  const list = (await kvs.get(key)) || [];
+  const r = String(rootPageId);
+  if (list.includes(r)) return;
+  await kvs.set(key, [r, ...list].slice(0, 30));
+}
+
+// Known root spec pages that have been checked at least once.
+export const isKnownSpecPage = async (pageId) => Boolean(await kvs.get(`specpage:${safe(pageId)}`));
+export const markSpecPage = (pageId) => kvs.set(`specpage:${safe(pageId)}`, { seenAt: new Date().toISOString() });
+
+// Reverse index: root spec page -> Jira issues whose Done gate tracks it.
+export const loadSpecIssues = async (rootPageId) => (await kvs.get(`specissues:${safe(rootPageId)}`)) || [];
+export async function registerSpecIssue(rootPageId, entry) {
+  const key = `specissues:${safe(rootPageId)}`;
+  const list = (await kvs.get(key)) || [];
+  const next = [entry, ...list.filter((x) => String(x.issueId) !== String(entry.issueId))].slice(0, 50);
+  await kvs.set(key, next);
+}
+
+// Deduplicates publish-trigger comments so re-triggers on the same broken
+// contract hash do not spam the Confluence page.
+export const loadPublishMarker = (pageId) => kvs.get(`pubmarker:${safe(pageId)}`);
+export const savePublishMarker = (pageId, value) => kvs.set(`pubmarker:${safe(pageId)}`, value);
+
+// Jira project dashboard index: tracks attached spec/issue pairs and filed
+// contradiction blockers per project key (kept small; live contract & receipt
+// details are hydrated from KVS when the dashboard loads).
+export const loadProjectIndex = async (projectKey) =>
+  (await kvs.get(`project:${safe(String(projectKey || '').toUpperCase())}`)) || { issues: [], blockers: [] };
+
+export async function upsertProjectIssue(projectKey, entry) {
+  if (!projectKey) return;
+  const key = `project:${safe(String(projectKey).toUpperCase())}`;
+  const idx = (await kvs.get(key)) || { issues: [], blockers: [] };
+  idx.issues = [entry, ...(idx.issues || []).filter((x) => String(x.issueId) !== String(entry.issueId))].slice(0, 100);
+  await kvs.set(key, idx);
+}
+
+export async function recordProjectBlocker(projectKey, blocker) {
+  if (!projectKey) return;
+  const key = `project:${safe(String(projectKey).toUpperCase())}`;
+  const idx = (await kvs.get(key)) || { issues: [], blockers: [] };
+  idx.blockers = [blocker, ...(idx.blockers || []).filter((x) => x.key !== blocker.key)].slice(0, 50);
+  await kvs.set(key, idx);
+}

@@ -9,7 +9,68 @@
 // passing receipt, and changing the spec invalidates old receipts.
 
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
-import { canonical } from './ir.js';
+import { canonical, buildModel } from './ir.js';
+import { evaluate } from './expr.js';
+
+// Replay transition witness traces against the contract model as a consistency
+// check before signing a receipt. Proves every claimed transition trace is a
+// legal execution of the current spec (consistency proof, not execution proof).
+export function verifyWitnesses(ir, witnesses) {
+  if (!Array.isArray(witnesses)) return { ok: true, checked: 0, errors: [] };
+  const { model, errors } = buildModel(ir);
+  if (errors.length) return { ok: false, checked: 0, errors: ['Contract IR does not type-check.'] };
+  const initVars = Object.fromEntries(model.vars.map((v) => [v.name, v.init]));
+  const errs = [];
+  const stepRule = (cfg, ev) => {
+    const env = { state: cfg.state, vars: cfg.vars, once: (n) => cfg.visited.has(n) };
+    const nextVars = { ...cfg.vars };
+    for (const fx of ev.effectsAst) nextVars[fx.var] = evaluate(fx.ast, env);
+    const nextVisited = new Set(cfg.visited);
+    nextVisited.add(ev.to);
+    return { state: ev.to, vars: nextVars, visited: nextVisited };
+  };
+  const enabledFor = (cfg, step) => {
+    const env = { state: cfg.state, vars: cfg.vars, once: (n) => cfg.visited.has(n) };
+    return model.events.filter((ev) =>
+      ev.verb === step.verb && ev.roles.includes(step.role) && ev.from.includes(cfg.state)
+      && (!ev.guardAst || evaluate(ev.guardAst, env)));
+  };
+
+  for (const w of witnesses.slice(0, 100)) {
+    if (!w || typeof w.rule !== 'string' || !Array.isArray(w.trace) || !w.trace.length || w.trace.length > 100) {
+      errs.push(`Malformed witness entry${w?.rule ? ` for ${w.rule}` : ''}.`);
+      continue;
+    }
+    let configs = [{ state: model.initial, vars: { ...initVars }, visited: new Set([model.initial]) }];
+    let matchedRule = false;
+    for (let i = 0; i < w.trace.length; i++) {
+      const step = w.trace[i];
+      const isLast = i === w.trace.length - 1;
+      const next = [];
+      for (const cfg of configs) {
+        const enabled = enabledFor(cfg, step);
+        const candidates = isLast ? enabled.filter((ev) => ev.id === w.rule) : enabled;
+        for (const ev of candidates) {
+          if (isLast) matchedRule = true;
+          next.push(stepRule(cfg, ev));
+        }
+      }
+      configs = next.slice(0, 32);
+      if (!configs.length) break;
+    }
+    if (!matchedRule) {
+      errs.push(`Witness trace for rule ${w.rule} does not replay against the current model.`);
+      continue;
+    }
+    const matchesEnd = configs.some((cfg) =>
+      cfg.state === w.finalState
+      && model.vars.every((v) => !(w.finalVars && v.name in w.finalVars) || cfg.vars[v.name] === w.finalVars[v.name]));
+    if (!matchesEnd) {
+      errs.push(`Witness for rule ${w.rule} ended in ${w.finalState}, which disagrees with the model.`);
+    }
+  }
+  return { ok: errs.length === 0, checked: witnesses.length, errors: errs };
+}
 
 export function parseResults(results) {
   if (results && typeof results === 'object') return results;
@@ -42,6 +103,15 @@ export function evaluateSubmission({ contract, results, issueKey, commit, reposi
     return { id, status: p.status === 'pass' && p.checks > 0 ? 'pass' : p.status || 'fail', checks: p.checks || 0, failure: p.failure || null };
   });
   const passed = properties.filter((p) => p.status === 'pass').length;
+  let witnessesChecked = null;
+  if (contract.ir && Array.isArray(r?.witnesses)) {
+    const w = verifyWitnesses(contract.ir, r.witnesses);
+    if (!w.ok) reasons.push(...w.errors.slice(0, 4));
+    else if (w.checked === 0 && passed === properties.length && (contract.ir.events || []).length > 0) {
+      reasons.push('Submission included no transition witness traces.');
+    }
+    witnessesChecked = w.ok ? w.checked : 0;
+  }
   const receipt = {
     v: 1,
     receiptId: randomUUID(),
@@ -56,6 +126,7 @@ export function evaluateSubmission({ contract, results, issueKey, commit, reposi
     total: properties.length,
     properties,
     coverage: r?.coverage || null,
+    witnessesChecked,
     commit: commit || null,
     repository: repository || null,
     agent: agent || null,

@@ -30,6 +30,20 @@ modules:
       resolver:
         function: resolver
 
+  jira:projectPage:
+    - key: verispec-dashboard
+      title: VeriSpec
+      icon: resource:icons;verispec.svg
+      resource: ui
+      resolver:
+        function: resolver
+
+  trigger:
+    - key: verispec-page-updated
+      function: on-page-updated
+      events:
+        - avi:confluence:updated:page
+
   jira:workflowValidator:
     - key: verispec-done-gate
       name: VeriSpec proof receipt required
@@ -48,18 +62,21 @@ modules:
 
         How VeriSpec works: a deterministic compiler reads controlled English (state lists, "X can verb an Order from A to B", invariants) and a model checker explores every reachable state. You never decide whether a spec is correct yourself; the checker does. Report its verdicts, traces and citations faithfully.
 
-        When asked to check a spec, call check-confluence-spec with the page id or link. Explain each finding in one or two plain sentences, quote the conflicting paragraphs with their page titles, and walk through the counterexample step by step.
+        When asked to check a spec or explain a finding to non-engineers, call check-confluence-spec with the page id or link. Explain each finding in plain, everyday language without jargon, quote the conflicting paragraphs with their page titles, and walk through the counterexample step by step.
+
+        When proposing a fix for a contradiction, deadlock, privilege bypass or unreachable state, NEVER suggest an unverified fix. Always call verify-proposed-fix with a minimal JSON patch ({"removeRules":[...], "updateRules":[...], "addRules":[...]}) first. VeriSpec applies the patch in memory and runs the deterministic model checker. If the patched model still has errors, refine your patch and call verify-proposed-fix again. Only present a fix to the user once verify-proposed-fix confirms the checker proved it, and point to the exact Confluence sentences to edit or remove.
 
         When the result lists sentences that were not formalized, offer to formalize them. Propose elements with propose-formal-model. Each element is {"type": "event"|"invariant"|"var", "value": {...}, "sourceQuote": "..."}. sourceQuote must be copied verbatim from the page, at least 12 characters; elements without a verbatim quote are rejected. Event value: {"id","verb","from":[states],"to","roles":[roles],"guard": expr or null,"effects":[{"var","expr"}]}. Invariant value: {"id","kind":"always","text","expr"} or {"kind":"never_after","after","state"} or {"kind":"only_roles","verb","roles"}. Use only states, roles and variables that already exist in the checked model unless you add a var element. Expressions use state == Name, once(Name), and, or, not, ==, !=, <, <=, >, >=, + and -. Never invent requirements that the text does not state; if a sentence is ambiguous, ask the user instead of guessing.
 
         For a Jira issue, call get-formal-contract to show the states, transitions and invariants the implementation must satisfy, and generate-property-tests to produce the test files. Only call submit-proof-receipt with results JSON that a test run actually produced.
       conversationStarters:
         - Check this spec for contradictions
-        - Explain the counterexample for INV-4
+        - Explain INV-4 in plain English and propose a verified minimal fix
         - Formalize the sentences VeriSpec could not read
         - What must the code for this issue guarantee?
       actions:
         - check-confluence-spec
+        - verify-proposed-fix
         - propose-formal-model
         - get-formal-contract
         - generate-property-tests
@@ -73,6 +90,7 @@ modules:
         - generate-property-tests
         - submit-proof-receipt
         - check-confluence-spec
+        - verify-proposed-fix
 
   action:
     - key: get-formal-contract
@@ -160,6 +178,27 @@ modules:
           type: string
           required: true
           description: JSON list of elements, each {"type","value","sourceQuote"}.
+    - key: verify-proposed-fix
+      name: verify_proposed_fix
+      function: verify-proposed-fix-fn
+      actionVerb: GET
+      description: Simulate a proposed minimal fix to a Confluence spec in memory and model-check it before showing it to the user. Returns a plain-English explanation of the counterexample, exact rule diff with source citations, and whether the patched model verifies cleanly.
+      inputs:
+        page:
+          title: Page
+          type: string
+          required: true
+          description: Confluence page id or page link of the root spec.
+        patch:
+          title: Patch JSON
+          type: string
+          required: true
+          description: JSON patch object with optional removeRules, updateRules, addRules, removeInvariants, addInvariants, addVars.
+        findingId:
+          title: Finding id
+          type: string
+          required: false
+          description: Optional finding id (for example F1 or INV-4) to explain in plain English alongside the fix check.
 
   function:
     - key: resolver
@@ -167,6 +206,9 @@ modules:
       timeoutSeconds: 25
     - key: gate
       handler: index.gate
+    - key: on-page-updated
+      handler: index.onPageUpdated
+      timeoutSeconds: 25
     - key: get-formal-contract-fn
       handler: index.getFormalContract
     - key: generate-property-tests-fn
@@ -177,6 +219,8 @@ modules:
       handler: index.checkConfluenceSpec
     - key: propose-formal-model-fn
       handler: index.proposeFormalModel
+    - key: verify-proposed-fix-fn
+      handler: index.verifyProposedFix
 
 resources:
   - key: ui
@@ -190,6 +234,9 @@ permissions:
     - write:jira-work
     - read:jira-user
     - read:page:confluence
+    - write:page:confluence
+    - write:comment:confluence
+    - read:confluence-content.summary
     - read:confluence-content.permission
     - storage:app
     - read:graph:page:confluence

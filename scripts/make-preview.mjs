@@ -25,6 +25,9 @@ const ctx = { principal: { accountId: USER } };
 const out = {};
 out.macro = await call('analyzePage', { pageId: '2000' }, { content: { id: '2000' } });
 out.projects = await call('listProjects', {});
+// Record one contradiction blocker so the dashboard preview shows it too.
+const inv4Finding = out.macro.data.check.findings.find((f) => f.invariantId === 'INV-4');
+await call('fileBlocker', { pageId: '2000', findingId: inv4Finding.id, projectKey: 'SHOP', blocksIssueKey: 'SHOP-42' });
 // Panel: fixed spec, one rejected and one accepted receipt.
 site.addPage('2001', 'Fulfillment Runbook', demo('fulfillment-runbook-fixed.md'));
 await call('linkSpec', { issueKey: 'SHOP-42', pageRef: '2000' });
@@ -39,23 +42,30 @@ await app.submitProofReceipt({ issueKey: 'SHOP-42', results: run('fixed'), commi
 out.panel = await call('issueState', { issueKey: 'SHOP-42' }, { issue: { key: 'SHOP-42' } });
 out.contractView = await call('contractView', { issueKey: 'SHOP-42' }, { issue: { key: 'SHOP-42' } });
 out.tests = await call('propertyTests', { issueKey: 'SHOP-42' }, { issue: { key: 'SHOP-42' } });
+out.dashboard = await call('projectDashboard', { projectKey: 'SHOP' }, { project: { key: 'SHOP' } });
 
 const shim = `window.__VERISPEC_DATA__ = ${JSON.stringify(out)};
 (function () {
   var D = window.__VERISPEC_DATA__;
   var panelMode = /panel/.test(location.pathname) || /panel/.test(location.search);
+  var dashMode = /dashboard/.test(location.pathname) || /dashboard/.test(location.search);
   var blocked = /blocked/.test(location.search);
   window.__VERISPEC_PREVIEW__ = {
-    context: panelMode
-      ? { siteUrl: 'https://your-site.atlassian.net', extension: { type: 'jira:issuePanel', issue: { key: 'SHOP-42' } } }
-      : { siteUrl: 'https://your-site.atlassian.net', extension: { type: 'macro', content: { id: '2000' } } },
+    context: dashMode
+      ? { siteUrl: 'https://your-site.atlassian.net', extension: { type: 'jira:projectPage', project: { key: 'SHOP' } } }
+      : panelMode
+        ? { siteUrl: 'https://your-site.atlassian.net', extension: { type: 'jira:issuePanel', issue: { key: 'SHOP-42' } } }
+        : { siteUrl: 'https://your-site.atlassian.net', extension: { type: 'macro', content: { id: '2000' } } },
     invoke: function (name) {
       var map = {
         analyzePage: D.macro, cachedAnalysis: D.macro, listProjects: D.projects,
         issueState: blocked ? D.panelBlocked : D.panel, contractView: D.contractView, propertyTests: D.tests,
+        projectDashboard: D.dashboard,
         fileBlocker: { ok: true, data: { key: 'SHOP-101', linked: 'SHOP-42' } },
         attachToIssue: { ok: true, data: { issueKey: 'SHOP-42' } },
-        recheckIssue: { ok: true, data: {} }, linkSpec: { ok: true, data: {} }
+        recheckIssue: { ok: true, data: {} }, linkSpec: { ok: true, data: {} },
+        loadDemoSpecs: D.macro,
+        toggleDemoRunbook: D.contractView
       };
       return new Promise(function (r) { setTimeout(function () { r(map[name] || { ok: false, error: 'Not in preview: ' + name }); }, 150); });
     }
@@ -69,4 +79,5 @@ const html = readFileSync(`${root}static/ui/src/index.html`, 'utf8')
   .replace('<script src="main.js"></script>', '<script src="preview-data.js"></script>\n  <script src="main.js"></script>');
 writeFileSync(`${dest}macro.html`, html);
 writeFileSync(`${dest}panel.html`, html);
-console.log('Preview written: static/ui/preview/macro.html and panel.html (add ?blocked to panel.html for the blocked state)');
+writeFileSync(`${dest}dashboard.html`, html);
+console.log('Preview written: static/ui/preview/macro.html, panel.html and dashboard.html (add ?blocked to panel.html for the blocked state)');

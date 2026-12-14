@@ -503,12 +503,13 @@
       );
       put(findingsList, li);
     }
+    const via = v.sources.length > 1 ? v.discovered?.teamworkGraph > 0 ? " (via Teamwork Graph)" : " (via page links)" : "";
     const sourcesLine = h(
       "p.vs-sources",
       {},
       "Checked ",
       ...v.sources.flatMap((s, i) => [i ? i === v.sources.length - 1 ? " and " : ", " : "", pageLink(s, ctx, s.title)]),
-      `. ${v.check.stats.states} reachable configurations, ${v.check.stats.transitions} transitions, ${v.check.complete ? "every one explored" : "stopped at the budget"} in ${v.check.stats.ms} ms.${v.checkedAt ? ` Last checked ${ago(v.checkedAt)}.` : ""}`
+      `${via}. ${v.check.stats.states} reachable configurations, ${v.check.stats.transitions} transitions, ${v.check.complete ? "every one explored" : "stopped at the budget"} in ${v.check.stats.ms} ms.${v.checkedAt ? ` Last checked ${ago(v.checkedAt)}.` : ""}`
     );
     const invList = h("ul.vs-invariants", {}, ...v.check.invariants.map((i) => h(
       `li.is-${i.status}`,
@@ -539,13 +540,23 @@
         }
       } }, h("label", { for: "vs-issue" }, "Attach this contract to a Jira issue"), input, h("button.vs-btn", { type: "submit" }, "Attach"), status);
     })() : null;
+    const headActions = opts.onRecheck || opts.onToggleDemo && v.demo ? h(
+      "div.vs-head-actions",
+      {},
+      opts.onToggleDemo && v.demo ? h(
+        "button.vs-btn",
+        { onClick: () => opts.onToggleDemo(v.demo.variant === "fixed" ? "buggy" : "fixed") },
+        v.demo.variant === "fixed" ? "Switch Runbook to buggy" : "Switch Runbook to fixed"
+      ) : null,
+      opts.onRecheck ? h("button.vs-btn", { onClick: opts.onRecheck }, "Check again") : null
+    ) : null;
     put(
       clear(root2),
       h(
         `header.vs-head.is-${v.summary.verdict}`,
         {},
         h("h2", {}, verdictLine(v)),
-        opts.onRecheck ? h("button.vs-btn", { onClick: opts.onRecheck }, "Check again") : null
+        headActions
       ),
       sourcesLine,
       h(
@@ -625,7 +636,7 @@
         h("dd", {}, r.stale ? "An older version of the spec. Run the tests again." : h("code", {}, r.contractHash.slice(0, 16))),
         r.commit ? [h("dt", {}, "Commit"), h("dd", {}, h("code", {}, String(r.commit).slice(0, 12)), r.repository ? ` in ${r.repository}` : "")] : null,
         r.agent ? [h("dt", {}, "Run by"), h("dd", {}, r.agent)] : null,
-        r.coverage ? [h("dt", {}, "Coverage"), h("dd", {}, `${r.coverage.configurations} spec states, ${r.coverage.commandsTried} commands, ${r.coverage.randomWalks} random walks`)] : null,
+        r.coverage ? [h("dt", {}, "Coverage"), h("dd", {}, `${r.coverage.configurations} spec states, ${r.coverage.commandsTried} commands, ${r.coverage.randomWalks} random walks${r.witnessesChecked ? `, ${r.witnessesChecked} witnesses replayed` : ""}`)] : null,
         h("dt", {}, "Issued"),
         h("dd", {}, ago(r.issuedAt))
       ),
@@ -714,10 +725,217 @@
     );
   }
 
+  // static/ui/src/dashboard.js
+  var issueLink = (key, ctx) => {
+    const url = `${ctx.siteUrl || ""}/browse/${key}`;
+    return h("a", { href: url, onClick: (e) => {
+      e.preventDefault();
+      openUrl(url);
+    } }, key);
+  };
+  var specLink = (url, title) => url ? h("a", { href: url, onClick: (e) => {
+    e.preventDefault();
+    openUrl(url);
+  } }, title) : h("span", {}, title);
+  function receiptBadge(row) {
+    const r = row.receipt;
+    if (!r) return h("span.vs-chip", {}, "No receipt");
+    if (r.stale) return h("span.vs-chip.is-warn", {}, `Stale (${r.passed}/${r.total})`);
+    if (r.status === "accepted" && r.signatureValid) return h("span.vs-chip.is-proof", {}, `${r.passed}/${r.total} proven`);
+    return h("span.vs-chip.is-bad", {}, `${r.passed}/${r.total} rejected`);
+  }
+  async function mountDashboard(root2, ctx) {
+    const projectKey = ctx.extension?.project?.key || "";
+    const load = async () => {
+      put(clear(root2), h("p.vs-muted", {}, "Loading VeriSpec project dashboard\u2026"));
+      let d;
+      try {
+        d = await call("projectDashboard", { projectKey });
+      } catch (e) {
+        put(clear(root2), h("p.vs-error", {}, e.message), h("button.vs-btn", { onClick: load }, "Try again"));
+        return;
+      }
+      const s = d.summary;
+      const head = h(
+        "header.vs-head.is-verified",
+        {},
+        h("h2", {}, `VeriSpec \xB7 ${d.projectKey}`),
+        h("div.vs-head-actions", {}, h("button.vs-btn", { onClick: load }, "Refresh"))
+      );
+      const kpis = h(
+        "div.vs-kpis",
+        {},
+        h(
+          "div.vs-kpi",
+          {},
+          h("span.vs-kpi-num", {}, String(s.specs)),
+          h("span.vs-kpi-label", {}, `${plural(s.specs, "checked spec").replace(/^\d+\s+/, "")} (${s.verifiedSpecs} verified)`)
+        ),
+        h(
+          "div.vs-kpi.is-ok",
+          {},
+          h("span.vs-kpi-num", {}, String(s.readyIssues)),
+          h("span.vs-kpi-label", {}, "Ready for Done")
+        ),
+        h(
+          `div.vs-kpi${s.blockedIssues ? ".is-bad" : ""}`,
+          {},
+          h("span.vs-kpi-num", {}, String(s.blockedIssues)),
+          h("span.vs-kpi-label", {}, "Blocked on proof")
+        ),
+        h(
+          `div.vs-kpi${s.blockers ? ".is-warn" : ""}`,
+          {},
+          h("span.vs-kpi-num", {}, String(s.blockers)),
+          h("span.vs-kpi-label", {}, "Contradiction blockers")
+        )
+      );
+      if (!d.specs.length && !d.blockers.length) {
+        put(clear(root2), head, kpis, h(
+          "section.vs-empty",
+          {},
+          h("h3", {}, "No specs linked to this project yet"),
+          h("p", {}, "Insert the /VeriSpec macro on a Confluence spec page (or click Load sample demo) and attach its contract to an issue in this project, or link a Confluence spec directly from any issue\u2019s VeriSpec panel.")
+        ));
+        return;
+      }
+      const specCards = d.specs.map((sp) => {
+        const verdictCls = sp.verdict === "verified" ? "is-proof" : sp.verdict === "incomplete" ? "is-warn" : "is-bad";
+        const rows = sp.issues.map((row) => {
+          const recheckBtn = h("button.vs-btn", { onClick: async () => {
+            recheckBtn.disabled = true;
+            recheckBtn.textContent = "Checking\u2026";
+            try {
+              await call("recheckIssue", { issueKey: row.issueKey });
+              flag(`Rechecked ${row.issueKey}`, sp.specTitle);
+              load();
+            } catch (err) {
+              flag("Recheck failed", err.message, "error");
+              recheckBtn.disabled = false;
+              recheckBtn.textContent = "Recheck";
+            }
+          } }, "Recheck");
+          return h(
+            "tr",
+            {},
+            h("td", {}, issueLink(row.issueKey, ctx), row.summary ? h("span.vs-muted", {}, ` ${row.summary}`) : null),
+            h("td", {}, receiptBadge(row)),
+            h("td", {}, h(`span.vs-chip.${row.gate.allowed ? "is-ok" : "is-bad"}`, {}, row.gate.allowed ? "Open" : "Blocked")),
+            h("td", {}, row.receipt?.issuedAt ? ago(row.receipt.issuedAt) : "\u2014"),
+            h("td.vs-td-right", {}, recheckBtn)
+          );
+        });
+        return h(
+          "article.vs-spec-card",
+          {},
+          h(
+            "div.vs-spec-card-head",
+            {},
+            h(
+              "div",
+              {},
+              h("h3", {}, specLink(sp.specUrl, sp.specTitle)),
+              h(
+                "p.vs-muted",
+                {},
+                `${sp.proven}/${sp.invariants} invariants proven \xB7 contract `,
+                h("code", {}, sp.contractHash.slice(0, 12)),
+                sp.blockers.length ? ` \xB7 ${plural(sp.blockers.length, "blocker")} filed` : ""
+              )
+            ),
+            h(`span.vs-chip.${verdictCls}`, {}, sp.verdict)
+          ),
+          h(
+            "table.vs-table",
+            {},
+            h("thead", {}, h(
+              "tr",
+              {},
+              h("th", {}, "Issue"),
+              h("th", {}, "Receipt"),
+              h("th", {}, "Done gate"),
+              h("th", {}, "Last receipt"),
+              h("th", {}, "")
+            )),
+            h("tbody", {}, ...rows)
+          )
+        );
+      });
+      const blockersSection = d.blockers.length ? h(
+        "section.vs-section",
+        {},
+        h("h3", {}, "Filed contradiction blockers"),
+        h("ul.vs-blockers", {}, ...d.blockers.map((b) => h(
+          "li",
+          {},
+          issueLink(b.key, ctx),
+          " ",
+          h("strong", {}, b.findingTitle || b.summary),
+          b.specTitle ? h("span.vs-muted", {}, ` \xB7 ${b.specTitle}`) : null,
+          b.blocksIssueKey ? h("span.vs-muted", {}, " \xB7 blocks ", issueLink(b.blocksIssueKey, ctx)) : null,
+          b.createdAt ? h("span.vs-muted", {}, ` \xB7 ${ago(b.createdAt)}`) : null
+        )))
+      ) : null;
+      put(
+        clear(root2),
+        head,
+        kpis,
+        d.specs.length ? h("section.vs-section", {}, h("h3", {}, "Checked specs"), ...specCards) : null,
+        blockersSection,
+        h("p.vs-foot", {}, "Live verdicts and signed Verification Receipts read directly from Forge app storage.")
+      );
+    };
+    await load();
+  }
+
   // static/ui/src/main.js
   var root = document.getElementById("root");
   async function macro(ctx) {
     const pageId = ctx.extension?.content?.id;
+    const loadDemo = async () => {
+      put(clear(root), h("p.vs-muted", {}, "Creating Fulfillment Runbook and loading Billing Policy v2 onto this page\u2026"));
+      try {
+        const v = await call("loadDemoSpecs", { pageId });
+        flag("Sample demo loaded", "Fulfillment Runbook created and linked. Refresh Confluence to view the seeded page body.");
+        render(v);
+      } catch (e) {
+        put(clear(root), h("p.vs-error", {}, e.message), h("button.vs-btn", { onClick: () => run(true) }, "Back"));
+      }
+    };
+    const toggleDemo = async (variant) => {
+      put(clear(root), h("p.vs-muted", {}, variant === "fixed" ? "Updating Fulfillment Runbook to the fixed version and re-checking\u2026" : "Switching Fulfillment Runbook back to the buggy version and re-checking\u2026"));
+      try {
+        const v = await call("toggleDemoRunbook", { pageId, variant });
+        flag("Runbook updated", variant === "fixed" ? "Fulfillment Runbook switched to the fixed version." : "Fulfillment Runbook switched to the buggy version.");
+        render(v);
+      } catch (e) {
+        put(clear(root), h("p.vs-error", {}, e.message), h("button.vs-btn", { onClick: () => run(true) }, "Back"));
+      }
+    };
+    const render = (v) => {
+      const empty = !v?.ir?.states?.length && !v?.ir?.events?.length;
+      if (empty) {
+        put(clear(root), h(
+          "section.vs-empty",
+          {},
+          h("h2", {}, "No VeriSpec model on this page yet"),
+          h("p", {}, "Write state-machine rules on this page and click Check again, or load the built-in sample onto this page (Billing Policy v2 + linked Fulfillment Runbook) to try VeriSpec end to end."),
+          h(
+            "div.vs-row",
+            {},
+            h("button.vs-btn.vs-primary", { onClick: loadDemo }, "Load sample demo"),
+            h("button.vs-btn", { onClick: () => run(true) }, "Check again")
+          )
+        ));
+        return;
+      }
+      mountSpecView(root, v, ctx, {
+        canFile: true,
+        canAttach: true,
+        onRecheck: () => run(true),
+        onToggleDemo: v.demo ? (nextVariant) => toggleDemo(nextVariant) : null
+      });
+    };
     const run = async (fresh) => {
       put(clear(root), h("p.vs-muted", {}, fresh ? "Reading the spec and its linked pages, then checking every reachable state\u2026" : "Loading the last check\u2026"));
       try {
@@ -727,7 +945,7 @@
           v = await call("analyzePage", { pageId, linkedPageIds: linked.ids });
           v.graphSource = linked.source;
         }
-        mountSpecView(root, v, ctx, { canFile: true, canAttach: true, onRecheck: () => run(true) });
+        render(v);
       } catch (e) {
         put(clear(root), h("p.vs-error", {}, e.message), h("button.vs-btn", { onClick: () => run(true) }, "Try again"));
       }
@@ -737,8 +955,9 @@
   (async () => {
     await enableTheme();
     const ctx = await getContext();
-    const type = ctx.extension?.type || ctx.moduleKey;
-    if (/issuePanel/.test(type) || ctx.extension?.issue) await mountPanel(root, ctx);
+    const type = ctx.extension?.type || ctx.moduleKey || "";
+    if (/projectPage|dashboard/i.test(type) || ctx.extension?.project && !ctx.extension?.issue) await mountDashboard(root, ctx);
+    else if (/issuePanel/.test(type) || ctx.extension?.issue) await mountPanel(root, ctx);
     else await macro(ctx);
   })();
 })();

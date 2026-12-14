@@ -71,3 +71,13 @@ test('Jira panel shows the blocked gate before any receipt', { skip: !ready && '
   assert.match(doc.querySelector('.vs-gate h2').textContent, /Done is blocked/);
   assert.match(doc.querySelector('.vs-receipt').textContent, /No Verification Receipt yet/);
 });
+
+test('Jira project dashboard shows checked specs, receipt scores and blockers', { skip: !ready && 'run npm run preview first' }, async () => {
+  const { doc, errors } = await open('dashboard.html');
+  assert.deepEqual(errors, []);
+  assert.match(doc.querySelector('.vs-head h2').textContent, /VeriSpec · SHOP/);
+  assert.match(doc.querySelector('.vs-spec-card').textContent, /Billing Policy v2/);
+  assert.match(doc.querySelector('.vs-spec-card').textContent, /12\/12 proven/);
+  assert.match(doc.querySelector('.vs-blockers').textContent, /SHOP-100/);
+  assert.doesNotMatch(doc.querySelector('#root').textContent, /null|undefined|NaN/);
+});

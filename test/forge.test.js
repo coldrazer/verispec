@@ -160,3 +160,161 @@ test('Errors come back as readable text', async () => {
   const r2 = await call('fileBlocker', { pageId: '2000', findingId: 'F99', projectKey: 'SHOP' });
   assert.equal(r2.ok, false);
 });
+
+test('Sample demo loader seeds the current page (preserving the macro) and toggles without version conflicts', async () => {
+  // Blank page in a fresh space containing only the VeriSpec macro extension node.
+  const blankAdf = {
+    type: 'doc',
+    version: 1,
+    content: [
+      { type: 'extension', attrs: { extensionType: 'com.atlassian.ecosystem', extensionKey: 'verispec-replay' } },
+    ],
+  };
+  site.pages.set('5000', { id: '5000', title: 'Untitled', spaceId: '99', adf: blankAdf, version: 1 });
+
+  const loaded = await call('loadDemoSpecs', {}, { extension: { type: 'macro', content: { id: '5000' } } });
+  assert.equal(loaded.ok, true, loaded.error);
+  assert.equal(loaded.data.summary.verdict, 'violations');
+  assert.equal(loaded.data.demo.variant, 'buggy');
+  assert.deepEqual(loaded.data.sources.map((s) => s.title), ['Billing Policy v2', 'Fulfillment Runbook']);
+
+  // Confirm the current page kept its macro node and was renamed to Billing Policy v2.
+  const seeded = site.pages.get('5000');
+  assert.equal(seeded.title, 'Billing Policy v2');
+  assert.ok(seeded.adf.content.some((n) => n.type === 'extension' && n.attrs?.extensionKey === 'verispec-replay'), 'macro node preserved');
+
+  // Repeated toggles read the current version each time and never hit a 409 conflict.
+  const fixed = await call('toggleDemoRunbook', { variant: 'fixed' }, { extension: { type: 'macro', content: { id: '5000' } } });
+  assert.equal(fixed.ok, true, fixed.error);
+  assert.equal(fixed.data.summary.verdict, 'verified');
+  assert.equal(fixed.data.demo.variant, 'fixed');
+
+  const buggyAgain = await call('toggleDemoRunbook', { variant: 'buggy' }, { extension: { type: 'macro', content: { id: '5000' } } });
+  assert.equal(buggyAgain.ok, true, buggyAgain.error);
+  assert.equal(buggyAgain.data.summary.verdict, 'violations');
+  assert.equal(buggyAgain.data.demo.variant, 'buggy');
+
+  const fixedAgain = await call('toggleDemoRunbook', {}, { extension: { type: 'macro', content: { id: '5000' } } });
+  assert.equal(fixedAgain.ok, true, fixedAgain.error);
+  assert.equal(fixedAgain.data.summary.verdict, 'verified');
+  assert.equal(fixedAgain.data.demo.variant, 'fixed');
+});
+
+test('Rovo verify_proposed_fix explains counterexample in plain English and verifies minimal patches in memory', async () => {
+  site.addPage('2001', 'Fulfillment Runbook', demo('fulfillment-runbook.md'));
+  // Find the two bad rules introduced by Fulfillment Runbook.
+  const before = (await call('analyzePage', { pageId: '2000', linkedPageIds: [] })).data;
+  const badShip = before.ir.events.find((e) => e.verb === 'ship' && e.from.includes('Refunded'));
+  const badRefund = before.ir.events.find((e) => e.verb === 'refund' && e.roles.includes('Support Agent'));
+  assert.ok(badShip && badRefund);
+
+  // Incomplete fix: removes only the bad ship rule, leaves privilege bypass & deadlock.
+  const partial = await app.verifyProposedFix({
+    page: '2000',
+    findingId: 'INV-4',
+    patch: JSON.stringify({ removeRules: [badShip.id] }),
+  }, actionCtx);
+  assert.equal(partial.verified, false);
+  assert.equal(partial.targetResolved, true);
+  assert.ok(partial.plainEnglish.steps.length === 4);
+  assert.match(partial.guidance, /does NOT verify cleanly/);
+
+  // Minimal complete fix: remove both bad exceptions, resolve Disputed deadlock, make Archived reachable.
+  const complete = await app.verifyProposedFix({
+    page: '2000',
+    findingId: 'INV-4',
+    patch: JSON.stringify({
+      removeRules: [badShip.id, badRefund.id],
+      addRules: [
+        { id: 'resolve_dispute', verb: 'resolve a dispute', from: ['Disputed'], to: 'Refunded', roles: ['Billing Admin'] },
+        { id: 'archive_draft', verb: 'archive', from: ['Draft'], to: 'Archived', roles: ['System'] },
+      ],
+    }),
+  }, actionCtx);
+  assert.equal(complete.verified, true, JSON.stringify(complete.after.remainingFindings));
+  assert.match(complete.after.proven, /^(\d+)\/\1$/);
+  assert.equal(complete.after.errors, 0);
+  assert.ok(complete.diff.some((d) => d.op === 'remove_rule' && /Fulfillment Runbook/.test(d.source || '')));
+  assert.match(complete.guidance, /verifies cleanly/);
+});
+
+test('Publish trigger re-checks dependent specs, comments on Confluence, and expires/reopens Done Jira issues', async () => {
+  // Start clean: fixed runbook, SHOP-42 linked, accepted receipt, moved to Done with an assignee.
+  site.pageComments = [];
+  site.addPage('2001', 'Fulfillment Runbook', demo('fulfillment-runbook-fixed.md'));
+  const shop42 = site.issue('SHOP-42');
+  shop42.assignee = { accountId: 'dev-1', displayName: 'Alex Rivera' };
+  shop42.status = 'Done';
+  shop42.statusCategory = 'done';
+
+  await call('recheckIssue', { issueKey: 'SHOP-42' });
+  const tests = await app.generatePropertyTests({ issueKey: 'SHOP-42', language: 'javascript' }, actionCtx);
+  const okReceipt = await app.submitProofReceipt({ issueKey: 'SHOP-42', results: runSuite(tests.files, 'fixed'), commit: 'good123', agent: 'Claude Code' }, actionCtx);
+  assert.equal(okReceipt.status, 'accepted');
+  assert.equal((await app.gate({ issue: { id: shop42.id } })).result, true);
+
+  // Warehouse edits Fulfillment Runbook (child page 2001) to re-introduce the contradiction and publishes.
+  site.addPage('2001', 'Fulfillment Runbook', demo('fulfillment-runbook.md'));
+  const commentsBefore = shop42.comments.length;
+  const trig = await app.onPageUpdated({ content: { id: '2001', title: 'Fulfillment Runbook', version: { message: 'Add label reuse exception' } } });
+  assert.equal(trig.commented, true);
+  assert.equal(site.pageComments.length, 1);
+  assert.equal(site.pageComments[0].pageId, '2001');
+  assert.match(site.pageComments[0].body.value, /INV-4/);
+
+  // Re-triggering with the exact same broken contract does not double-comment.
+  const trigAgain = await app.onPageUpdated({ content: { id: '2001', title: 'Fulfillment Runbook', version: { message: 'Typo fix' } } });
+  assert.equal(trigAgain.commented, false);
+  assert.equal(site.pageComments.length, 1);
+
+  // SHOP-42 receipt expired: assignee @mentioned in comment, moved back to In Progress, gate closed.
+  assert.equal(trig.expiredIssues.length, 1);
+  assert.equal(trig.expiredIssues[0].issueKey, 'SHOP-42');
+  assert.equal(trig.expiredIssues[0].reopened, true);
+  assert.equal(shop42.status, 'In Progress');
+  assert.equal(shop42.comments.length, commentsBefore + 1);
+  const latestComment = JSON.stringify(shop42.comments.at(-1));
+  assert.match(latestComment, /"type":"mention"/);
+  assert.match(latestComment, /dev-1/);
+  assert.match(latestComment, /expired/);
+  assert.equal((await app.gate({ issue: { id: shop42.id } })).result, false);
+
+  // Fixing the runbook and publishing posts a clean confirmation comment on Confluence.
+  site.addPage('2001', 'Fulfillment Runbook', demo('fulfillment-runbook-fixed.md'));
+  const trigFixed = await app.onPageUpdated({ content: { id: '2001', title: 'Fulfillment Runbook', version: { message: 'Remove bad exception' } } });
+  assert.equal(trigFixed.commented, true);
+  assert.equal(site.pageComments.length, 2);
+  assert.match(site.pageComments[1].body.value, /(\d+)\/\1 invariants are now proven/);
+
+  // If a Jira workflow forbids leaving Done, expiry still comments cleanly without crashing.
+  await call('recheckIssue', { issueKey: 'SHOP-42' });
+  const tests2 = await app.generatePropertyTests({ issueKey: 'SHOP-42', language: 'javascript' }, actionCtx);
+  const ok2 = await app.submitProofReceipt({ issueKey: 'SHOP-42', results: runSuite(tests2.files, 'fixed'), commit: 'good456', agent: 'Claude Code' }, actionCtx);
+  assert.equal(ok2.status, 'accepted');
+  shop42.status = 'Done';
+  shop42.statusCategory = 'done';
+  site.allowReopen = false;
+  try {
+    site.addPage('2001', 'Fulfillment Runbook', demo('fulfillment-runbook.md'));
+    const trigNoReopen = await app.onPageUpdated({ content: { id: '2001', title: 'Fulfillment Runbook', version: { message: 'Re-add exception' } } });
+    assert.equal(trigNoReopen.expiredIssues[0].reopened, false);
+    assert.equal(shop42.status, 'Done');
+    assert.match(JSON.stringify(shop42.comments.at(-1)), /Could not move this issue out of/);
+  } finally {
+    site.allowReopen = true;
+    site.addPage('2001', 'Fulfillment Runbook', demo('fulfillment-runbook-fixed.md'));
+  }
+});
+
+test('Project dashboard aggregates checked specs, receipt scores, gate status and blockers', async () => {
+  const res = await call('projectDashboard', {}, { extension: { type: 'jira:projectPage', project: { key: 'SHOP' } } });
+  assert.equal(res.ok, true, res.error);
+  const d = res.data;
+  assert.equal(d.projectKey, 'SHOP');
+  assert.equal(d.summary.specs, 1);
+  assert.equal(d.summary.issues, 1);
+  assert.ok(d.summary.blockers >= 1);
+  assert.equal(d.specs[0].specTitle, 'Billing Policy v2');
+  assert.equal(d.specs[0].issues[0].issueKey, 'SHOP-42');
+  assert.ok(d.blockers.some((b) => b.blocksIssueKey === 'SHOP-42'));
+});
