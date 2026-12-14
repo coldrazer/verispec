@@ -19,13 +19,13 @@ For delivery, VeriSpec exposes rovo:mcp tools to coding agents like Claude Code 
 
 ## How we built it
 
-- Forge Custom UI for the Confluence macro and Jira issue panel, with a hand-built SVG graph layout and trace stepper.
+- Forge Custom UI for the Confluence macro, Jira issue panel, and Jira project dashboard (`jira:projectPage`), with a hand-built SVG graph layout, trace stepper, and 1-click Confluence sample demo loader.
 - A controlled-English compiler reads the patterns real PRDs use, plus tables and fenced JSON. Unreadable requirement sentences are listed, never dropped.
 - An explicit-state breadth-first model checker gives shortest counterexamples and exhaustive proofs within a time and state budget sized for Forge limits.
-- rovo:mcp with four tools; a Rovo agent that formalizes leftover sentences, with verbatim quotes checked before anything is saved.
-- Teamwork Graph (`confluencePageLinkedConfluencePages`) to find related specs.
-- HMAC-SHA256 receipts in Forge KVS; the validator reads only app storage and fails closed.
-- 39 automated tests, including end-to-end flows against a simulated Atlassian site.
+- `rovo:mcp` with five tools (`get_formal_contract`, `generate_property_tests`, `submit_proof_receipt`, `check_confluence_spec`, `verify_proposed_fix`) plus a coding-agent `SKILL.md`; a Rovo agent that explains counterexamples in plain English, simulates minimal fixes in memory against the checker before presenting them, and formalizes leftover sentences with verbatim quote checks.
+- Teamwork Graph (`confluencePageLinkedConfluencePages`) to find related specs, plus `avi:confluence:updated:page` to re-check dependent specs on publish, comment on Confluence, expire stale receipts, `@mention` assignees, and reopen Done Jira issues (best-effort).
+- HMAC-SHA256 receipts with transition witness trace replay in Forge KVS; the validator reads only app storage and fails closed.
+- 45 automated tests, including end-to-end flows against a simulated Atlassian site.
 
 ## Challenges
 
@@ -45,6 +45,6 @@ Atlassian Forge, Custom UI, rovo:mcp, Rovo agents, Teamwork Graph, Forge KVS, Ji
 
 ## Links to fill in
 
-- Demo video (YouTube, public, under 5 minutes):
+- Demo video (YouTube, public, under 5 minutes): https://youtu.be/pjuJeqY2P1w
 - Forge install link (from `forge install` / the developer console distribution page):
-- Repository:
+- Repository: https://github.com/coldrazer/verispec

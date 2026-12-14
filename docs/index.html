@@ -41,6 +41,8 @@
   .btn.primary { background: #fff; color: var(--night); }
   .btn.ghost { color: #fff; border: 1px solid rgba(255,255,255,.35); }
   .hero figure { margin: 56px 0 0; border-radius: 14px; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+  .video-wrap { position: relative; aspect-ratio: 16 / 9; width: 100%; border-radius: 14px; overflow: hidden; box-shadow: 0 24px 60px rgba(22,15,51,.18); border: 1px solid var(--line); background: var(--night); margin-top: 24px; }
+  .video-wrap iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 
   section { padding: 80px 0; border-bottom: 1px solid var(--line); }
   h2 { font-size: 34px; letter-spacing: -0.01em; line-height: 1.15; margin: 0 0 14px; }
@@ -94,7 +96,8 @@
     <h1 id="top">Specs you can prove. Tickets that can't ship without the proof.</h1>
     <p class="lede">VeriSpec compiles Confluence pages into a state machine, model-checks every reachable state, and lets Jira move an issue to Done only when your coding agent brings a signed receipt that the code passes the spec.</p>
     <div class="cta">
-      <a class="btn primary" href="#demo">Walk through the demo</a>
+      <a class="btn primary" href="#video">Watch the demo (3:45)</a>
+      <a class="btn ghost" href="#demo">Walk through the steps</a>
       <a class="btn ghost" href="https://github.com/coldrazer/verispec">View the source</a>
     </div>
     <figure><img src="images/replay.png" width="1200" height="612" alt="VeriSpec macro in Confluence replaying a counterexample: a Refunded order is Shipped at step 4"></figure>
@@ -102,6 +105,17 @@
 </header>
 
 <main>
+<section id="video">
+  <div class="wrap">
+    <div class="prose">
+      <h2>Watch VeriSpec in action</h2>
+      <p>Full 3:45 Codegeist 2026 walkthrough: cross-page contradiction replay in Confluence, 1-click Jira blocker, fail-closed Done gate, Claude Code proof-carrying delivery over Atlassian Rovo MCP, Rovo Formalizer verified fixes, publish-trigger re-checks, and the Jira project dashboard.</p>
+    </div>
+    <div class="video-wrap">
+      <iframe src="https://www.youtube.com/embed/pjuJeqY2P1w" title="VeriSpec — Codegeist 2026 Demo" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+    </div>
+  </div>
+</section>
 <section>
   <div class="wrap">
     <div class="prose">

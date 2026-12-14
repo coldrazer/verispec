@@ -8,6 +8,7 @@
   <img alt="Rovo MCP" src="https://img.shields.io/badge/Rovo-MCP%20%2B%20Agent-8270DB">
   <img alt="Tests: 45 passing" src="https://img.shields.io/badge/tests-45%20passing-22A06B">
   <img alt="Node 22" src="https://img.shields.io/badge/node-22-5E4DB2">
+  <a href="https://youtu.be/pjuJeqY2P1w"><img alt="Watch Demo Video" src="https://img.shields.io/badge/YouTube-Watch%20Demo%20(3%3A45)-FF0000?logo=youtube&logoColor=white"></a>
   <img alt="Codegeist 2026" src="https://img.shields.io/badge/Codegeist-2026-172B4D">
 </p>
 
@@ -23,6 +24,16 @@ Specs in Confluence say things like *"A Refunded order must never be shipped."* 
 **VeriSpec** reads your Confluence pages, and the pages they link to, and compiles them into a typed state machine: states, events, roles, guards and invariants, each cited back to the exact paragraph it came from. A real model checker then explores **every reachable state**. There is no LLM anywhere in the checking. When a rule can break an invariant, you get the shortest step-by-step counterexample and both sentences that cause it, side by side.
 
 Then the same contract goes to your coding agent. Claude Code or Cursor pulls it over MCP, runs property tests generated from the proven model, and posts a **signed Verification Receipt** to the Jira issue. Jira won't move the issue to **Done** without one.
+
+## Demo video
+
+<p align="center">
+  <a href="https://youtu.be/pjuJeqY2P1w">
+    <img src="https://img.youtube.com/vi/pjuJeqY2P1w/maxresdefault.jpg" alt="Watch the VeriSpec Codegeist 2026 demo video on YouTube" width="92%">
+  </a>
+  <br>
+  <a href="https://youtu.be/pjuJeqY2P1w"><b>▶ Watch the full 3:45 demo on YouTube</b></a>
+</p>
 
 <p align="center">
   <img src="docs/images/replay.png" alt="VeriSpec macro in Confluence replaying the INV-4 counterexample, step 4 of 4: the Warehouse ships a Refunded order" width="92%">
