@@ -10,9 +10,10 @@
     "build:ui": "node scripts/build-ui.mjs",
     "demo": "node scripts/demo-cli.mjs demo/billing-policy-v2.md demo/fulfillment-runbook.md",
     "demo:fixed": "node scripts/demo-cli.mjs demo/billing-policy-v2.md demo/fulfillment-runbook-fixed.md",
-    "preview": "npm run build:ui && node --import ./test/fakes/register.mjs scripts/make-preview.mjs"
+    "preview": "npm run build:ui && node --import ./test/fakes/register.mjs scripts/make-preview.mjs",
+    "art": "npm run preview && node scripts/make-readme-art.mjs && python3 -I scripts/rasterize.py"
   },
-  "license": "MIT",
+  "license": "Apache-2.0",
   "dependencies": {
     "@forge/api": "^8.6.0",
     "@forge/kvs": "^2.1.4",

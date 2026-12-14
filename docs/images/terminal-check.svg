@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="580" viewBox="0 0 1200 580">
+<rect width="1200" height="580" rx="12" fill="#0D1117"/><rect width="1200" height="36" rx="12" fill="#161B22"/><rect y="24" width="1200" height="12" fill="#161B22"/>
+<circle cx="22" cy="18" r="5" fill="#FF5F57"/><circle cx="38" cy="18" r="5" fill="#FEBC2E"/><circle cx="54" cy="18" r="5" fill="#28C840"/>
+<text x="600" y="22.5" text-anchor="middle" font-family="Inter, 'DejaVu Sans', sans-serif" font-size="12" fill="#8B949E">npm run demo</text>
+<text x="22" y="72" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#79C0FF" xml:space="preserve">$ npm run demo</text>
+<text x="22" y="92" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#C9D1D9" xml:space="preserve"></text>
+<text x="22" y="112" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#C9D1D9" xml:space="preserve">VeriSpec — Order model from Billing Policy v2 + Fulfillment Runbook</text>
+<text x="22" y="132" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#C9D1D9" xml:space="preserve">Contract d849abd367fd · 14 configurations · 18 transitions · 1 ms · exhaustive</text>
+<text x="22" y="152" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#C9D1D9" xml:space="preserve">States: Draft, Submitted, Paid, Shipped, Refunded, Disputed, Archived | initial Draft | final Shipped, Refunded, Archived</text>
+<text x="22" y="172" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#C9D1D9" xml:space="preserve">Rules: 9 | Invariants: 4 (1 proven, 3 violated, 0 bounded)</text>
+<text x="22" y="192" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#C9D1D9" xml:space="preserve">Prose coverage: 18/19 requirement sentences formalized</text>
+<text x="22" y="212" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#C9D1D9" xml:space="preserve"></text>
+<text x="22" y="232" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#FF7B72" xml:space="preserve">  ✗ INV-1 Only a Billing Admin can refund an Order</text>
+<text x="22" y="252" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#FF7B72" xml:space="preserve">  ✗ INV-2 An Order must never be Shipped unless paymentCaptured is true</text>
+<text x="22" y="272" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#7EE787" xml:space="preserve">  ✓ INV-3 A Disputed Order must never become Shipped</text>
+<text x="22" y="292" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#FF7B72" xml:space="preserve">  ✗ INV-4 A Refunded Order must never be Shipped</text>
+<text x="22" y="312" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#C9D1D9" xml:space="preserve"></text>
+<text x="22" y="332" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#FF7B72" xml:space="preserve">Verdict: VIOLATIONS — 5 error(s), 1 warning(s)</text>
+<text x="22" y="352" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#C9D1D9" xml:space="preserve"></text>
+<text x="22" y="372" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#FF7B72" xml:space="preserve">[F1] ERROR INV-4 can be violated</text>
+<text x="22" y="392" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#C9D1D9" xml:space="preserve">      Draft → Submitted → Submitted → Refunded → Shipped breaks INV-4: “A Refunded Order must never be Shipped”</text>
+<text x="22" y="412" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#C9D1D9" xml:space="preserve">      trace: Draft --Customer:submit--&gt; Submitted --Warehouse:print a label--&gt; Submitted --Billing Admin:refund--&gt; Refunded --W…</text>
+<text x="22" y="432" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#C9D1D9" xml:space="preserve">      ↳ Billing Policy v2 ¶21: “Invariant #4: A Refunded Order must never be Shipped”</text>
+<text x="22" y="452" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#C9D1D9" xml:space="preserve">      ↳ Fulfillment Runbook ¶4: “The Warehouse can ship an Order from Refunded to Shipped when labelPrinted is true, so printed…</text>
+<text x="22" y="472" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#FF7B72" xml:space="preserve">[F2] ERROR INV-2 can be violated</text>
+<text x="22" y="492" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#C9D1D9" xml:space="preserve">      Draft → Submitted → Submitted → Refunded → Shipped breaks INV-2: “An Order must never be Shipped unless paymentCaptured i…</text>
+<text x="22" y="512" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#C9D1D9" xml:space="preserve">      trace: Draft --Customer:submit--&gt; Submitted --Warehouse:print a label--&gt; Submitted --Billing Admin:refund--&gt; Refunded --W…</text>
+<text x="22" y="532" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#C9D1D9" xml:space="preserve">      ↳ Billing Policy v2 ¶19: “Invariant #2: An Order must never be Shipped unless paymentCaptured is true”</text>
+<text x="22" y="552" font-family="'DejaVu Sans Mono', Menlo, monospace" font-size="13.5" fill="#C9D1D9" xml:space="preserve">      ↳ Fulfillment Runbook ¶4: “The Warehouse can ship an Order from Refunded to Shipped when labelPrinted is true, so printed…</text></svg>

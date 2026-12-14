@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VeriSpec: model-check your Confluence specs, ship only what's proven</title>
+<meta name="description" content="VeriSpec is an Atlassian Forge app that compiles Confluence specs into a state machine, model-checks every reachable state, and gates Jira Done on a signed Verification Receipt from your coding agent.">
+<meta property="og:title" content="VeriSpec">
+<meta property="og:description" content="Model-check your Confluence specs. Ship only what's proven.">
+<meta property="og:image" content="images/banner.png">
+<link rel="icon" href="images/icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --ink: #1A1433; --ink-2: #4A4566; --paper: #FBFAFF; --line: #E4E0F5;
+    --violet: #6E5DC6; --violet-soft: #B8ACF6; --night: #160F33; --night-2: #2B1E63;
+    --red: #E2483D; --green: #1F8A5B;
+    --sans: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: "JetBrains Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body { margin: 0; font: 17px/1.6 var(--sans); color: var(--ink); background: var(--paper); }
+  a { color: var(--violet); }
+  a:focus-visible, button:focus-visible { outline: 3px solid var(--violet-soft); outline-offset: 2px; }
+  img { max-width: 100%; height: auto; display: block; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  .prose { max-width: 68ch; }
+
+  header.hero { background: radial-gradient(ellipse at 80% 40%, rgba(130,112,219,.35), transparent 55%), linear-gradient(135deg, var(--night), var(--night-2)); color: #fff; }
+  .hero .wrap { padding-top: 28px; padding-bottom: 72px; }
+  nav { display: flex; gap: 22px; align-items: center; font-size: 15px; }
+  nav .brand { display: flex; gap: 10px; align-items: center; font-weight: 700; margin-right: auto; color: #fff; text-decoration: none; }
+  nav .brand img { width: 28px; height: 28px; }
+  nav a { color: #DCD5FF; text-decoration: none; }
+  nav a:hover { color: #fff; }
+  .hero h1 { font-size: clamp(40px, 6vw, 68px); line-height: 1.04; letter-spacing: -0.02em; margin: 64px 0 18px; max-width: 15ch; }
+  .hero p.lede { font-size: 20px; color: #E6E1FF; max-width: 56ch; margin: 0 0 30px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn { display: inline-block; padding: 12px 20px; border-radius: 8px; font-weight: 600; text-decoration: none; }
+  .btn.primary { background: #fff; color: var(--night); }
+  .btn.ghost { color: #fff; border: 1px solid rgba(255,255,255,.35); }
+  .hero figure { margin: 56px 0 0; border-radius: 14px; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+
+  section { padding: 80px 0; border-bottom: 1px solid var(--line); }
+  h2 { font-size: 34px; letter-spacing: -0.01em; line-height: 1.15; margin: 0 0 14px; }
+  h3 { font-size: 21px; margin: 0 0 8px; }
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; background: var(--line); border-radius: 12px; overflow: hidden; margin-top: 32px; }
+  .compare div { background: #fff; padding: 20px 22px; }
+  .compare .head { font-weight: 700; background: #F3F0FF; }
+  .compare .head.after { color: var(--violet); }
+
+  ol.steps { list-style: none; padding: 0; margin: 40px 0 0; counter-reset: step; }
+  ol.steps > li { counter-increment: step; display: grid; grid-template-columns: 56px 1fr; gap: 8px 20px; padding: 34px 0; border-top: 1px solid var(--line); }
+  ol.steps > li::before { content: counter(step); width: 44px; height: 44px; border-radius: 50%; background: var(--violet); color: #fff; font-weight: 700; display: grid; place-items: center; }
+  ol.steps .body { min-width: 0; }
+  ol.steps figure { margin: 20px 0 0; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: #fff; }
+  ol.steps figcaption { font-size: 14px; color: var(--ink-2); padding: 10px 14px; border-top: 1px solid var(--line); }
+  blockquote { margin: 14px 0; padding: 2px 16px; border-left: 3px solid var(--red); color: var(--ink-2); }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; margin-top: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--ink-2); font-weight: 600; }
+  code, pre { font-family: var(--mono); font-size: 14px; }
+  code { background: #F1EEFB; padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--night); color: #E6E1FF; padding: 18px 20px; border-radius: 10px; overflow-x: auto; line-height: 1.55; }
+  pre code { background: none; padding: 0; }
+  .bad { color: var(--red); font-weight: 600; }
+  .good { color: var(--green); font-weight: 600; }
+
+  .modules { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; margin-top: 32px; }
+  .module { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 22px; }
+  .module .kind { font-family: var(--mono); font-size: 13px; color: var(--violet); }
+  .module p { margin: 6px 0 0; color: var(--ink-2); font-size: 15.5px; }
+
+  footer { padding: 40px 0 60px; color: var(--ink-2); font-size: 15px; }
+  @media (max-width: 700px) {
+    nav a:not(.brand) { display: none; }
+    .compare { grid-template-columns: 1fr; }
+    .compare .head.after { display: none; }
+    ol.steps > li { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <nav aria-label="Main">
+      <a class="brand" href="#top"><img src="images/icon.svg" alt="">VeriSpec</a>
+      <a href="#demo">The demo</a>
+      <a href="#modules">What's inside</a>
+      <a href="#setup">Setup</a>
+      <a href="https://github.com/coldrazer/verispec">GitHub</a>
+    </nav>
+    <h1 id="top">Specs you can prove. Tickets that can't ship without the proof.</h1>
+    <p class="lede">VeriSpec compiles Confluence pages into a state machine, model-checks every reachable state, and lets Jira move an issue to Done only when your coding agent brings a signed receipt that the code passes the spec.</p>
+    <div class="cta">
+      <a class="btn primary" href="#demo">Walk through the demo</a>
+      <a class="btn ghost" href="https://github.com/coldrazer/verispec">View the source</a>
+    </div>
+    <figure><img src="images/replay.png" width="1200" height="612" alt="VeriSpec macro in Confluence replaying a counterexample: a Refunded order is Shipped at step 4"></figure>
+  </div>
+</header>
+
+<main>
+<section>
+  <div class="wrap">
+    <div class="prose">
+      <h2>The bug is in the documents</h2>
+      <p>Finance writes "a refunded order must never ship." The warehouse writes a runbook with a sensible-sounding exception that ships refunded orders so printed labels aren't wasted. Each page passes review. Nobody reads both, and code review can't catch it, because the code does exactly what one of the pages says.</p>
+    </div>
+    <div class="compare" role="table" aria-label="Before and after VeriSpec">
+      <div class="head" role="columnheader">Today</div><div class="head after" role="columnheader">With VeriSpec</div>
+      <div role="cell">Contradictions between pages are found by accident, usually in production.</div>
+      <div role="cell">Every contradiction that matters shows up as a step-by-step trace when the page is checked.</div>
+      <div role="cell">AI reviewers guess, and can't show their work.</div>
+      <div role="cell">A deterministic model checker proves or refutes each invariant over all reachable states. No LLM decides anything.</div>
+      <div role="cell">A ticket reaches Done when someone drags it there.</div>
+      <div role="cell">A ticket reaches Done when a signed receipt shows the code passes every property of the current spec.</div>
+    </div>
+  </div>
+</section>
+
+<section id="demo">
+  <div class="wrap">
+    <div class="prose">
+      <h2>The demo, start to finish</h2>
+      <p>A small order lifecycle written by two teams: <b>Billing Policy v2</b> from Finance and <b>Fulfillment Runbook</b> from the Warehouse. Every number below comes from running the files in <code>demo/</code>.</p>
+    </div>
+    <ol class="steps">
+      <li><div class="body">
+        <h3>Two pages that each look fine</h3>
+        <p>The policy defines seven states, four roles, two flags (<code>labelPrinted</code>, <code>paymentCaptured</code>), six rules and four invariants. INV-4: <i>a Refunded Order must never be Shipped.</i> It links to the runbook, whose exceptions say:</p>
+        <blockquote>The Warehouse can ship an Order from Refunded to Shipped when labelPrinted is true, so printed labels are not wasted.<br>A Support Agent can refund an Order from Submitted to Refunded.</blockquote>
+      </div></li>
+      <li><div class="body">
+        <h3>Check the spec in Confluence</h3>
+        <p>The macro reads the page, asks Teamwork Graph for linked pages, finds the runbook, and checks both together: <b>14 reachable configurations, 18 transitions, explored exhaustively in about a millisecond.</b> 18 of 19 requirement sentences are formalized; the freight sentence is listed as unparsed rather than guessed at.</p>
+        <figure><img src="images/terminal-check.png" width="1200" height="580" alt="npm run demo output: INV-1, INV-2 and INV-4 violated, INV-3 proven" loading="lazy"><figcaption>The same check from the command line: <code>npm run demo</code>.</figcaption></figure>
+      </div></li>
+      <li><div class="body">
+        <h3>Five errors and a warning, each with a citation</h3>
+        <table>
+          <tr><th>Finding</th><th>What it means</th></tr>
+          <tr><td class="bad">INV-4 can be violated</td><td>Draft → Submitted → print a label → Refunded → Shipped.</td></tr>
+          <tr><td class="bad">INV-2 can be violated</td><td>The same path ships an order whose payment was never captured.</td></tr>
+          <tr><td class="bad">Privilege bypass</td><td>Support Agents can refund; the policy reserves that for Billing Admins.</td></tr>
+          <tr><td class="bad">Leaves a final state</td><td>Refunded is final, but the runbook's ship rule leaves it.</td></tr>
+          <tr><td class="bad">Deadlock in Disputed</td><td>Reachable, not final, and nothing moves an Order out of it.</td></tr>
+          <tr><td>Archived unreachable</td><td>No allowed sequence of actions gets there.</td></tr>
+        </table>
+        <figure><img src="images/findings.png" width="1200" height="708" alt="Findings and invariants list in the VeriSpec macro" loading="lazy"><figcaption>Findings and invariant status in the macro.</figcaption></figure>
+      </div></li>
+      <li><div class="body">
+        <h3>Replay the counterexample</h3>
+        <p>Press Play and the graph lights the shortest breaking path one step at a time. At step 4 the card <b>INV-4 breaks here</b> puts the two colliding sentences side by side: Billing Policy v2 paragraph 21 and Fulfillment Runbook paragraph 4. That's the image at the top of this page.</p>
+      </div></li>
+      <li><div class="body">
+        <h3>File the blocker in one click</h3>
+        <p><b>File Contradiction Blocker in Jira</b> creates a Bug with the trace and both citations, linked to <code>SHOP-42</code>. <b>Attach to issue</b> puts the spec contract on the ticket.</p>
+      </div></li>
+      <li><div class="body">
+        <h3>Fix the spec</h3>
+        <p>The warehouse removes the two exceptions and adds the missing dispute and archive rules. <b>Check spec again</b>: <span class="good">4/4 invariants proven over all 15 reachable configurations.</span></p>
+        <figure><img src="images/terminal-fixed.png" width="1200" height="420" alt="npm run demo:fixed output: all four invariants proven, verdict VERIFIED" loading="lazy"><figcaption><code>npm run demo:fixed</code></figcaption></figure>
+      </div></li>
+      <li><div class="body">
+        <h3>Jira blocks Done</h3>
+        <p>A correct spec isn't correct code. The workflow validator stops <code>SHOP-42</code>: "No Verification Receipt yet."</p>
+      </div></li>
+      <li><div class="body">
+        <h3>The coding agent proves the code over MCP</h3>
+        <p>Claude Code calls <code>get_formal_contract</code>, then <code>generate_property_tests</code> (12 properties: one per invariant, one per action guard), runs them through 15 spec states, 600 commands and 300 random walks, and calls <code>submit_proof_receipt</code>. Code written from the old runbook holds <span class="bad">8/12</span>; the fixed code holds <span class="good">12/12</span>.</p>
+        <figure><img src="images/terminal-agent.png" width="1200" height="260" alt="Property tests: old implementation fails INV-2, INV-3, INV-4 and GUARD:ship; fixed implementation passes 12 of 12" loading="lazy"><figcaption>The generated suite in <code>demo/agent-workspace</code>.</figcaption></figure>
+      </div></li>
+      <li><div class="body">
+        <h3>Done, with a receipt</h3>
+        <p>The issue panel shows <b>Ready for Done</b>: 12/12 properties proven, HMAC-SHA256 signature valid, contract matching the current spec. The issue moves to Done.</p>
+        <figure><img src="images/receipt.png" width="760" height="622" alt="Jira issue panel: Ready for Done with a 12 of 12 Verification Receipt" loading="lazy" style="max-width:640px"><figcaption>The VeriSpec panel on <code>SHOP-42</code>.</figcaption></figure>
+      </div></li>
+      <li><div class="body">
+        <h3>Rovo handles the leftovers</h3>
+        <p>The VeriSpec Formalizer agent proposes formal rules for sentences the compiler couldn't read. Each proposal must quote the page word for word and is type-checked and model-checked before it's saved. The AI suggests. The math decides.</p>
+      </div></li>
+    </ol>
+  </div>
+</section>
+
+<section id="modules">
+  <div class="wrap">
+    <h2>What's inside</h2>
+    <div class="modules">
+      <div class="module"><div class="kind">macro</div><h3>VeriSpec model check</h3><p>State graph, counterexample replay, findings with citations, unparsed sentences, one-click blocker filing.</p></div>
+      <div class="module"><div class="kind">jira:issuePanel</div><h3>VeriSpec panel</h3><p>Receipt card, the issue's invariants, state machine view, generated JavaScript and Python tests.</p></div>
+      <div class="module"><div class="kind">jira:workflowValidator</div><h3>Proof receipt required</h3><p>The Done gate. Trusts only app storage, verifies signature and contract hash, fails closed.</p></div>
+      <div class="module"><div class="kind">rovo:mcp</div><h3>Four MCP tools</h3><p><code>get_formal_contract</code>, <code>generate_property_tests</code>, <code>submit_proof_receipt</code>, <code>check_confluence_spec</code> for Claude Code, Cursor and other clients.</p></div>
+      <div class="module"><div class="kind">rovo:agent</div><h3>VeriSpec Formalizer</h3><p>Explains findings and proposes quoted, checked formalizations.</p></div>
+      <div class="module"><div class="kind">Teamwork Graph</div><h3>Linked pages</h3><p>Finds the pages a spec depends on and checks them together.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="setup">
+  <div class="wrap">
+    <div class="prose">
+      <h2>Run it</h2>
+      <p>Without an Atlassian site, everything except the Atlassian UI runs locally:</p>
+    </div>
+<pre><code>git clone https://github.com/coldrazer/verispec && cd verispec
+npm install
+npm test             # 39 tests
+npm run demo         # the broken spec
+npm run demo:fixed   # 4/4 proven
+npm run preview      # the Custom UI with real demo data</code></pre>
+    <div class="prose">
+      <p>On your own site: <code>forge register</code>, <code>npm run build:ui</code>, set <code>VERISPEC_SIGNING_KEY</code>, <code>forge deploy</code>, then install for Jira first and Confluence second. Full steps, the MCP setup for Claude Code, and a live test plan are in the <a href="https://github.com/coldrazer/verispec#setup-on-your-own-site">README</a>.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Built on Atlassian Forge for Codegeist 2026. Licensed under the Apache License 2.0. Images on this page are rendered from the app's own code and demo data, not captured from a live site.</p>
+  </div>
+</footer>
+</body>
+</html>

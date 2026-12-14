@@ -40,6 +40,19 @@ export function layout(graph) {
     place();
   }
 
+  // Leave room between two columns for the longest edge label that sits between them.
+  const labelWidth = (s) => String(s).length * 6.2 + 30;
+  const gaps = layers.map(() => GAP_X);
+  const verbs = new Map();
+  for (const e of graph.edges) {
+    const a = depth.get(e.from); const b = depth.get(e.to);
+    if (a === undefined || b !== a + 1) continue;
+    const k = `${e.from}>${e.to}`;
+    if (!verbs.has(k)) verbs.set(k, { d: a, list: [] });
+    if (!verbs.get(k).list.includes(e.verb)) verbs.get(k).list.push(e.verb);
+  }
+  for (const { d, list } of verbs.values()) gaps[d] = Math.max(gaps[d], labelWidth(list.join(', ')));
+
   const nodes = new Map();
   let x = PAD;
   const tallest = Math.max(...layers.map((l) => l.length));
@@ -51,7 +64,7 @@ export function layout(graph) {
       const meta = graph.nodes.find((g) => g.name === n);
       nodes.set(n, { ...meta, x: x + (w - textWidth(n)) / 2, y: (height - span) / 2 + i * (NODE_H + GAP_Y), w: textWidth(n), h: NODE_H, depth: depth.get(n) });
     });
-    x += w + GAP_X;
+    x += w + gaps[layers.indexOf(layer)];
   }
 
   const groups = new Map();
@@ -60,7 +73,7 @@ export function layout(graph) {
     if (!groups.has(k)) groups.set(k, { key: k, from: e.from, to: e.to, edges: [] });
     groups.get(k).edges.push(e);
   }
-  return { nodes, edges: [...groups.values()], width: x - GAP_X + PAD, height };
+  return { nodes, edges: [...groups.values()], width: x - gaps[layers.length - 1] + PAD, height };
 }
 
 function edgePath(a, b, bend) {
